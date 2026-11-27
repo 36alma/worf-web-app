@@ -15,6 +15,7 @@
     "groups": "Groups",
     "tasks": "Tasks",
     "minutes": "Minutes",
+    "polls": "Polls",
     "calendar": "Calendar",
     "posts": "Posts",
     "files": "Files",
@@ -551,6 +552,159 @@
       "pending_hint": "Minutes awaiting approval cannot be archived or deleted — undo the finalization first."
     }
   },
+  "polls": {
+    "status_enum": {
+      "DRAFT": "Draft",
+      "ACTIVE": "Active",
+      "CLOSED": "Closed"
+    },
+    "list": {
+      "title": "Polls",
+      "create": "New poll",
+      "filter_status_label": "Status",
+      "filter_status_all": "All",
+      "empty": "This group has no polls yet.",
+      "empty_filtered": "No poll matches the filter.",
+      "load_more": "Load more",
+      "option_count": "{count, plural, one {# option} other {# options}}",
+      "anonymous": "Anonymous",
+      "multiple": "Multiple choice"
+    },
+    "form": {
+      "create_title": "New poll",
+      "edit_title": "Edit poll",
+      "question": "Question",
+      "question_placeholder": "What should the group vote on?",
+      "options": "Options",
+      "option_placeholder": "Option {index}",
+      "add_option": "Add option",
+      "remove_option": "Remove option",
+      "options_hint": "At least 2 options are needed to activate. You can still edit them while the poll is a draft.",
+      "allow_multiple": "Allow multiple choices",
+      "max_choices": "Maximum number of choices",
+      "max_choices_hint": "Leave empty for no upper limit. Must be at least 2.",
+      "is_anonymous": "Anonymous poll",
+      "is_anonymous_hint": "Nobody can see who voted for what.",
+      "show_results_before_close": "Show results before closing",
+      "show_results_before_close_hint": "When off, the results only appear once the poll is closed.",
+      "active_locked": "For an active poll only the result visibility can be changed.",
+      "cancel": "Cancel",
+      "create": "Create",
+      "save": "Save",
+      "errors": {
+        "question_required": "Enter the question.",
+        "question_too_long": "The question can be at most {max} characters.",
+        "option_too_long": "An option can be at most {max} characters.",
+        "too_many_options": "At most {max} options are allowed.",
+        "max_choices_invalid": "Must be at least 2, or leave it empty."
+      }
+    },
+    "detail": {
+      "back": "Back to polls",
+      "created_at": "Created",
+      "closed_at": "Closed",
+      "created_by": "Created by",
+      "mode": "Choice",
+      "single_choice": "Single choice",
+      "multiple_choice": "Multiple choice",
+      "multiple_choice_max": "Up to {max} choices",
+      "visibility": "Who sees what?",
+      "visibility_named_early": "Results and voter names are visible while voting is open.",
+      "visibility_named_after_close": "Results and voter names are visible only after closing.",
+      "visibility_anonymous_early": "Results are visible while voting is open; voter names stay secret.",
+      "visibility_anonymous_after_close": "Results are visible only after closing; voter names stay secret.",
+      "not_found": "The poll was not found, or you have no access to it."
+    },
+    "actions": {
+      "edit": "Edit",
+      "activate": "Activate",
+      "close": "Close",
+      "delete": "Delete"
+    },
+    "blocker": {
+      "min_options": "At least 2 options are needed to activate.",
+      "max_choices": "The maximum number of choices cannot exceed the number of options."
+    },
+    "confirm": {
+      "activate_title": "Activate the poll?",
+      "activate_message": "Once active, the options can no longer be changed, and the group members are notified.",
+      "activate_confirm": "Activate",
+      "close_title": "Close the poll?",
+      "close_message": "Once closed, no more votes can be cast and the results become visible to everyone. The group members are notified.",
+      "close_confirm": "Close",
+      "delete_title": "Delete the poll?",
+      "delete_message": "The poll is permanently deleted together with every vote cast.",
+      "delete_confirm": "Delete",
+      "delete_option_title": "Delete the option?",
+      "delete_option_message": "“{text}” will be removed from the poll.",
+      "cancel": "Cancel"
+    },
+    "options": {
+      "title": "Options",
+      "empty": "No options yet.",
+      "add_placeholder": "New option text",
+      "add": "Add",
+      "rename": "Rename",
+      "save": "Save",
+      "cancel": "Cancel",
+      "delete": "Delete",
+      "drag_handle": "Drag to reorder",
+      "limit_reached": "You reached the maximum of {max} options."
+    },
+    "ballot": {
+      "title": "Vote",
+      "single_hint": "Choose one option.",
+      "multiple_hint": "Choose one or more options.",
+      "multiple_hint_max": "You can choose up to {max} options.",
+      "selected_count": "{count} selected",
+      "selected_count_max": "{count} / {max} selected",
+      "final_warning": "A cast vote cannot be changed or withdrawn.",
+      "submit": "Cast vote",
+      "already_voted": "You have already voted in this poll.",
+      "draft_notice": "This poll is still a draft; voting opens once it is activated.",
+      "no_permission": "You are not allowed to vote in this poll.",
+      "errors": {
+        "empty": "Choose at least one option.",
+        "single": "You can only choose one option.",
+        "too_many": "You can choose up to {max} options.",
+        "duplicate": "Each option can only be chosen once.",
+        "unknown_option": "The selected option no longer exists. Reload the page."
+      }
+    },
+    "results": {
+      "title": "Results",
+      "voters": "{count, plural, one {# participant} other {# participants}}",
+      "votes": "{count, plural, one {# vote} other {# votes}}",
+      "hidden": "The results will be visible once the poll is closed.",
+      "no_votes": "Nobody has voted yet.",
+      "show_voters": "Voters",
+      "hide_voters": "Hide",
+      "deleted_user": "Deleted user",
+      "unknown_user": "Unknown member",
+      "anonymous_note": "Anonymous poll: the voters are not shown."
+    },
+    "toasts": {
+      "created": "Poll created.",
+      "saved": "Changes saved.",
+      "activated": "The poll is now active.",
+      "closed": "The poll is closed.",
+      "deleted": "Poll deleted.",
+      "voted": "Your vote has been recorded."
+    },
+    "errors": {
+      "default": "Something went wrong. Please try again.",
+      "api": {
+        "401": "Your session has expired. Please log in again.",
+        "403": "You are not allowed to do this.",
+        "404": "The poll was not found.",
+        "409": "This conflicts with the current state of the poll.",
+        "422": "This cannot be done in the poll's current state.",
+        "429": "Too many requests. Wait a moment and try again.",
+        "502": "The service is unavailable right now. Try again later.",
+        "503": "The service is unavailable right now. Try again later."
+      }
+    }
+  },
   "tasks": {
     "title": "Tasks",
     "placeholder": "Task panel, status flow, and comments will be rendered here.",
@@ -917,6 +1071,8 @@
       "newFolder": "New folder",
       "uploadFile": "Upload file",
       "uploadFolder": "Upload folder",
+      "refresh": "Refresh",
+      "selectAll": "Select all",
       "folderUploadFailed": "Folder upload failed.",
       "dropHint": "Drop to upload",
       "previewTitle": "Confirm upload",
@@ -1685,6 +1841,7 @@
       "TASK": "Task",
       "MINUTES": "Minutes",
       "POST": "Post",
+      "POLL": "Poll",
       "GROUP": "Group",
       "AUTH": "Security",
       "SYSTEM": "System"
@@ -2206,6 +2363,7 @@
         "calendar": "Calendar",
         "posts": "Posts",
         "tasks": "Tasks",
+        "polls": "Polls",
         "members": "Members & Group",
         "other": "Other"
       },

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { MoreVertical } from 'lucide-react';
+import { MoreHorizontal, MoreVertical } from 'lucide-react';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import {
   DropdownMenu,
@@ -32,9 +32,12 @@ export interface EntryActionsMenuProps {
    */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Direction of the trigger dots — tables use horizontal, cards vertical. */
+  orientation?: 'horizontal' | 'vertical';
 }
 
-export default function EntryActionsMenu({ items, triggerLabel, sheetTitle, open, onOpenChange }: EntryActionsMenuProps) {
+export default function EntryActionsMenu({ items, triggerLabel, sheetTitle, open, onOpenChange, orientation = 'vertical' }: EntryActionsMenuProps) {
+  const DotsIcon = orientation === 'horizontal' ? MoreHorizontal : MoreVertical;
   const isDesktop = useMediaQuery('(min-width: 768px)');
   const [internalSheetOpen, setInternalSheetOpen] = useState(false);
   const sheetOpen = open ?? internalSheetOpen;
@@ -50,7 +53,7 @@ export default function EntryActionsMenu({ items, triggerLabel, sheetTitle, open
           aria-label={triggerLabel}
           className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]"
         >
-          <MoreVertical size={16} strokeWidth={1.75} />
+          <DotsIcon size={16} strokeWidth={1.75} />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {visibleItems.map((item) => (
@@ -77,7 +80,7 @@ export default function EntryActionsMenu({ items, triggerLabel, sheetTitle, open
         onClick={() => setSheetOpen(true)}
         className="inline-flex h-11 w-11 items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]"
       >
-        <MoreVertical size={18} strokeWidth={1.75} />
+        <DotsIcon size={18} strokeWidth={1.75} />
       </button>
       <SideSheet open={sheetOpen} title={sheetTitle} onClose={() => setSheetOpen(false)}>
         <div className="flex flex-col gap-1">

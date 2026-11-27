@@ -7,6 +7,7 @@ import {
   CheckSquare, 
   Users, 
   Settings, 
+  Vote, 
   ShieldPlus, 
   Edit2, 
   Trash2, 
@@ -40,6 +41,7 @@ const categorizePermissions = (permissions: any[]) => {
     'calendar': { icon: Calendar, perms: [] },
     'posts': { icon: FileText, perms: [] },
     'tasks': { icon: CheckSquare, perms: [] },
+    'polls': { icon: Vote, perms: [] },
     'members': { icon: Users, perms: [] },
     'other': { icon: Settings, perms: [] }
   };
@@ -54,6 +56,8 @@ const categorizePermissions = (permissions: any[]) => {
       categories['posts'].perms.push(permission);
     } else if (name.includes('task')) {
       categories['tasks'].perms.push(permission);
+    } else if (name.includes('poll')) {
+      categories['polls'].perms.push(permission);
     } else if (name.includes('user') || name.includes('member') || name.includes('group')) {
       categories['members'].perms.push(permission);
     } else {

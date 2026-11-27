@@ -24,7 +24,12 @@ export interface HeaderProps {
   className?: string;
 }
 
-const navKeys: NavKey[] = ['dashboard', 'groups', 'tasks', 'calendar', 'posts', 'roles', 'permissions', 'admin', 'profile'];
+const navKeys: NavKey[] = ['dashboard', 'groups', 'tasks', 'polls', 'calendar', 'posts', 'roles', 'permissions', 'admin', 'profile'];
+
+const BREADCRUMB_TITLE_MAX = 30;
+
+const shortenTitle = (title: string) =>
+  title.length > BREADCRUMB_TITLE_MAX ? `${title.slice(0, BREADCRUMB_TITLE_MAX).trimEnd()}...` : title;
 
 export default function Header({className}: HeaderProps) {
   const pathname = usePathname();
@@ -36,7 +41,7 @@ export default function Header({className}: HeaderProps) {
   const postsT = useTranslations('posts');
   const {user, logout: resetAuth} = useAuthStore();
   const {clearPermissions} = usePermissionStore();
-  const {toggleSidebar, selectedGroupName} = useUiStore();
+  const {toggleSidebar, selectedGroupName, pageTitle} = useUiStore();
 
   const handleLogout = useCallback(async () => {
     try {
@@ -75,9 +80,11 @@ export default function Header({className}: HeaderProps) {
     if (current === 'edit') currentLabel = postsT('edit.pageTitle');
     if (parent === 'posts' && current !== 'new' && current !== 'edit') currentLabel = postsT('detail.title');
     if (current === 'mcp-servers' && parent === 'profile') currentLabel = navT('mcp_servers');
+    // /groups/[groupId]/polls/[pollId]: the poll's question instead of the raw ID ("…" while it loads)
+    if (parent === 'polls') currentLabel = pageTitle ? shortenTitle(pageTitle) : '…';
 
     return {parentLabel, currentLabel, parentHref};
-  }, [locale, pathname, navT, postsT, selectedGroupName]);
+  }, [locale, pathname, navT, postsT, selectedGroupName, pageTitle]);
 
   return (
     <header className={`topbar ${className ?? ''}`}>

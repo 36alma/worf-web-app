@@ -8,6 +8,8 @@ export interface Column<T> {
   key: string;
   label: string;
   render?: (value: unknown, row: T) => ReactNode;
+  /** Extra classes for the column's header and body cells — e.g. its width or wrapping. */
+  className?: string;
 }
 
 export interface DataTableProps<T extends object> {
@@ -17,9 +19,13 @@ export interface DataTableProps<T extends object> {
   emptyState?: ReactNode;
   /** Wraps each rendered <tr> (e.g. in a right-click context menu). Defaults to rendering the <tr> as-is. */
   rowWrapper?: (row: T, tr: ReactElement<Record<string, unknown>>) => ReactNode;
+  /** Renders the row's menu in the trailing "⋯" column, replacing the placeholder button. */
+  rowActions?: (row: T) => ReactNode;
+  /** Tooltip of the trailing column header. */
+  actionsLabel?: string;
 }
 
-export default function DataTable<T extends object>({columns, rows, emptyState, rowWrapper}: DataTableProps<T>) {
+export default function DataTable<T extends object>({columns, rows, emptyState, rowWrapper, rowActions, actionsLabel = 'Actions'}: DataTableProps<T>) {
   return (
     <Tooltip.Provider delayDuration={170}>
       {/* 0.5px subtle border — background already separates the surface */}
@@ -34,7 +40,7 @@ export default function DataTable<T extends object>({columns, rows, emptyState, 
                       key={String(column.key)}
                       scope="col"
                       /* group — so the sort icon can react to th hover */
-                      className="group px-4 text-xs font-medium text-[var(--text-tertiary)]"
+                      className={`group px-4 text-xs font-medium text-[var(--text-tertiary)] ${column.className ?? ''}`}
                     >
                       <span className="inline-flex items-center gap-1.5 transition-colors hover:text-[var(--text-secondary)]">
                         {/* Sort icon: invisible by default, fades in on column hover */}
@@ -54,7 +60,7 @@ export default function DataTable<T extends object>({columns, rows, emptyState, 
                       </Tooltip.Trigger>
                       <Tooltip.Portal>
                         <Tooltip.Content className="dropdown-content rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-elevated)] px-2 py-1 text-xs text-[var(--text-primary)]">
-                          Actions
+                          {actionsLabel}
                         </Tooltip.Content>
                       </Tooltip.Portal>
                     </Tooltip.Root>
@@ -82,17 +88,21 @@ export default function DataTable<T extends object>({columns, rows, emptyState, 
                         className="table-row h-12 border-b border-[var(--border-subtle)] hover:bg-[var(--bg-hover)]"
                       >
                         {columns.map((column) => (
-                          <td key={String(column.key)} className="px-4 py-3 text-[var(--text-primary)]">
+                          <td key={String(column.key)} className={`px-4 py-3 text-[var(--text-primary)] ${column.className ?? ''}`}>
                             {column.render ? column.render((row as Record<string, unknown>)[column.key], row) : String((row as Record<string, unknown>)[column.key] ?? '-')}
                           </td>
                         ))}
                         <td className="px-2 text-[var(--text-secondary)]">
-                          <button
-                            type="button"
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]"
-                          >
-                            <MoreHorizontal size={14} strokeWidth={1.75} />
-                          </button>
+                          {rowActions ? (
+                            rowActions(row)
+                          ) : (
+                            <button
+                              type="button"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]"
+                            >
+                              <MoreHorizontal size={14} strokeWidth={1.75} />
+                            </button>
+                          )}
                         </td>
                       </tr>
                     );

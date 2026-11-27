@@ -15,6 +15,7 @@
     "groups": "Csoportok",
     "tasks": "Feladatok",
     "minutes": "Jegyzőkönyvek",
+    "polls": "Szavazások",
     "calendar": "Naptár",
     "posts": "Posztok",
     "files": "Fájlok",
@@ -551,6 +552,159 @@
       "pending_hint": "Hitelesítésre váró jegyzőkönyv nem archiválható és nem törölhető — előbb vond vissza a lezárást."
     }
   },
+  "polls": {
+    "status_enum": {
+      "DRAFT": "Piszkozat",
+      "ACTIVE": "Aktív",
+      "CLOSED": "Lezárt"
+    },
+    "list": {
+      "title": "Szavazások",
+      "create": "Új szavazás",
+      "filter_status_label": "Állapot",
+      "filter_status_all": "Mind",
+      "empty": "Ebben a csoportban még nincs szavazás.",
+      "empty_filtered": "Nincs a szűrésnek megfelelő szavazás.",
+      "load_more": "Továbbiak betöltése",
+      "option_count": "{count} opció",
+      "anonymous": "Anonim",
+      "multiple": "Többválasztós"
+    },
+    "form": {
+      "create_title": "Új szavazás",
+      "edit_title": "Szavazás szerkesztése",
+      "question": "Kérdés",
+      "question_placeholder": "Miről szavazzon a csoport?",
+      "options": "Opciók",
+      "option_placeholder": "{index}. opció",
+      "add_option": "Opció hozzáadása",
+      "remove_option": "Opció eltávolítása",
+      "options_hint": "Az aktiváláshoz legalább 2 opció kell. Az opciókat később, piszkozatként is szerkesztheted.",
+      "allow_multiple": "Több opció is választható",
+      "max_choices": "Legfeljebb ennyi opció választható",
+      "max_choices_hint": "Üresen hagyva nincs felső korlát. Legalább 2 legyen.",
+      "is_anonymous": "Anonim szavazás",
+      "is_anonymous_hint": "Senki sem látja, ki mire szavazott.",
+      "show_results_before_close": "Az eredmény lezárás előtt is látható",
+      "show_results_before_close_hint": "Kikapcsolva az eredmény csak a lezárás után jelenik meg.",
+      "active_locked": "Aktív szavazásnál csak az eredmény láthatósága módosítható.",
+      "cancel": "Mégse",
+      "create": "Létrehozás",
+      "save": "Mentés",
+      "errors": {
+        "question_required": "Add meg a kérdést.",
+        "question_too_long": "A kérdés legfeljebb {max} karakter lehet.",
+        "option_too_long": "Egy opció legfeljebb {max} karakter lehet.",
+        "too_many_options": "Legfeljebb {max} opció adható meg.",
+        "max_choices_invalid": "Legalább 2 legyen, vagy hagyd üresen."
+      }
+    },
+    "detail": {
+      "back": "Vissza a szavazásokhoz",
+      "created_at": "Létrehozva",
+      "closed_at": "Lezárva",
+      "created_by": "Létrehozta",
+      "mode": "Szavazás módja",
+      "single_choice": "Egy válasz jelölhető meg",
+      "multiple_choice": "Több válasz is megjelölhető",
+      "multiple_choice_max": "Legfeljebb {max} válasz jelölhető meg",
+      "visibility": "Ki mit lát?",
+      "visibility_named_early": "Az eredmény és a szavazók neve már szavazás közben is látható.",
+      "visibility_named_after_close": "Az eredmény és a szavazók neve csak a lezárás után látható.",
+      "visibility_anonymous_early": "Az eredmény már szavazás közben is látható, a szavazók neve titkos.",
+      "visibility_anonymous_after_close": "Az eredmény csak a lezárás után látható, a szavazók neve titkos.",
+      "not_found": "A szavazás nem található, vagy nincs hozzá jogosultságod."
+    },
+    "actions": {
+      "edit": "Szerkesztés",
+      "activate": "Aktiválás",
+      "close": "Lezárás",
+      "delete": "Törlés"
+    },
+    "blocker": {
+      "min_options": "Az aktiváláshoz legalább 2 opció kell.",
+      "max_choices": "A választható opciók száma nem lehet több az opciók számánál."
+    },
+    "confirm": {
+      "activate_title": "Aktiválod a szavazást?",
+      "activate_message": "Aktiválás után az opciók már nem módosíthatók, a csoport tagjai pedig értesítést kapnak.",
+      "activate_confirm": "Aktiválás",
+      "close_title": "Lezárod a szavazást?",
+      "close_message": "Lezárás után nem lehet több szavazatot leadni, és az eredmény mindenki számára látható lesz. A csoport tagjai értesítést kapnak.",
+      "close_confirm": "Lezárás",
+      "delete_title": "Törlöd a szavazást?",
+      "delete_message": "A szavazás az összes leadott szavazattal együtt véglegesen törlődik.",
+      "delete_confirm": "Törlés",
+      "delete_option_title": "Törlöd az opciót?",
+      "delete_option_message": "„{text}” törlődik a szavazásból.",
+      "cancel": "Mégse"
+    },
+    "options": {
+      "title": "Opciók",
+      "empty": "Még nincs opció.",
+      "add_placeholder": "Új opció szövege",
+      "add": "Hozzáadás",
+      "rename": "Átnevezés",
+      "save": "Mentés",
+      "cancel": "Mégse",
+      "delete": "Törlés",
+      "drag_handle": "Húzd az átrendezéshez",
+      "limit_reached": "Elérted a legfeljebb {max} opciót."
+    },
+    "ballot": {
+      "title": "Szavazás",
+      "single_hint": "Válassz egy opciót.",
+      "multiple_hint": "Válassz egy vagy több opciót.",
+      "multiple_hint_max": "Legfeljebb {max} opciót választhatsz.",
+      "selected_count": "{count} kiválasztva",
+      "selected_count_max": "{count} / {max} kiválasztva",
+      "final_warning": "A leadott szavazat nem módosítható és nem vonható vissza.",
+      "submit": "Szavazat leadása",
+      "already_voted": "Már szavaztál ezen a szavazáson.",
+      "draft_notice": "A szavazás még piszkozat, szavazni az aktiválás után lehet.",
+      "no_permission": "Ezen a szavazáson nincs jogosultságod szavazni.",
+      "errors": {
+        "empty": "Válassz legalább egy opciót.",
+        "single": "Csak egy opciót választhatsz.",
+        "too_many": "Legfeljebb {max} opciót választhatsz.",
+        "duplicate": "Egy opciót csak egyszer választhatsz.",
+        "unknown_option": "A kiválasztott opció már nem létezik. Töltsd újra az oldalt."
+      }
+    },
+    "results": {
+      "title": "Eredmény",
+      "voters": "{count} résztvevő",
+      "votes": "{count} szavazat",
+      "hidden": "Az eredmény a szavazás lezárása után lesz látható.",
+      "no_votes": "Még senki sem szavazott.",
+      "show_voters": "Szavazók",
+      "hide_voters": "Elrejtés",
+      "deleted_user": "Törölt felhasználó",
+      "unknown_user": "Ismeretlen tag",
+      "anonymous_note": "Anonim szavazás: a szavazók kiléte nem látható."
+    },
+    "toasts": {
+      "created": "Szavazás létrehozva.",
+      "saved": "Változások mentve.",
+      "activated": "A szavazás elindult.",
+      "closed": "A szavazás lezárult.",
+      "deleted": "Szavazás törölve.",
+      "voted": "Szavazatodat rögzítettük."
+    },
+    "errors": {
+      "default": "Hiba történt. Próbáld újra.",
+      "api": {
+        "401": "A munkamenet lejárt. Jelentkezz be újra.",
+        "403": "Nincs jogosultságod ehhez a művelethez.",
+        "404": "A szavazás nem található.",
+        "409": "A művelet ütközik a szavazás jelenlegi állapotával.",
+        "422": "A kérés nem teljesíthető a szavazás jelenlegi állapotában.",
+        "429": "Túl sok kérés. Várj egy kicsit, majd próbáld újra.",
+        "502": "A szolgáltatás most nem érhető el. Próbáld újra később.",
+        "503": "A szolgáltatás most nem érhető el. Próbáld újra később."
+      }
+    }
+  },
   "tasks": {
     "title": "Feladatok",
     "placeholder": "Itt jelenik meg a task panel, státusz és komment kezelés.",
@@ -917,6 +1071,8 @@
       "newFolder": "Új mappa",
       "uploadFile": "Fájl feltöltése",
       "uploadFolder": "Mappa feltöltése",
+      "refresh": "Frissítés",
+      "selectAll": "Összes kijelölése",
       "folderUploadFailed": "A mappa feltöltése sikertelen.",
       "dropHint": "Engedd el a feltöltéshez",
       "previewTitle": "Feltöltés megerősítése",
@@ -1685,6 +1841,7 @@
       "TASK": "Feladat",
       "MINUTES": "Jegyzőkönyv",
       "POST": "Poszt",
+      "POLL": "Szavazás",
       "GROUP": "Csoport",
       "AUTH": "Biztonság",
       "SYSTEM": "Rendszer"
@@ -2206,6 +2363,7 @@
         "calendar": "Naptár",
         "posts": "Bejegyzések",
         "tasks": "Feladatok",
+        "polls": "Szavazások",
         "members": "Tagok & Csoport",
         "other": "Egyéb"
       },

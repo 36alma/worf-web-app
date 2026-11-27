@@ -11,7 +11,7 @@ export interface FilesShellProps {
 
 export default function FilesShell({ children, showSubNav = true }: FilesShellProps) {
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
+    <div className="w-full space-y-4">
       {showSubNav && <FilesSubNav />}
       <div className="space-y-6">{children}</div>
     </div>

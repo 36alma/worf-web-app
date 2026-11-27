@@ -242,7 +242,17 @@ async function handleProxy(request: NextRequest, params: {path: string[]}) {
     `${upstreamMethod} ${joinedPath}`
   );
 
-  if (response.status >= 400) {
+  // No access token (expired cookie) means the body goes out without `Bearer`, and
+  // the backend answers 422 "body.Bearer missing" instead of 401. Report it as 401
+  // so the client's refresh-and-retry interceptor kicks in.
+  let status = response.status;
+  if (status === 422 && !token && /"loc"\s*:\s*\[\s*"body"\s*,\s*"Bearer"\s*\]/.test(response.text)) {
+    status = 401;
+  }
+
+  if (status === 401 && response.status === 422) {
+    console.info(`[Proxy] No access token for ${upstreamMethod} ${joinedPath}, answering 401 so the client refreshes`);
+  } else if (status >= 400) {
     console.error(`[Proxy] Backend error for ${upstreamMethod} ${joinedPath}:`, response.status, response.text);
   }
 
@@ -269,14 +279,6 @@ async function handleProxy(request: NextRequest, params: {path: string[]}) {
       ...(challenge.scope ? {required_scope: challenge.scope} : {})
     });
     responseContentType = 'application/json';
-  }
-
-  // No access token (expired cookie) means the body goes out without `Bearer`, and
-  // the backend answers 422 "body.Bearer missing" instead of 401. Report it as 401
-  // so the client's refresh-and-retry interceptor kicks in.
-  let status = response.status;
-  if (status === 422 && !token && /"loc"\s*:\s*\[\s*"body"\s*,\s*"Bearer"\s*\]/.test(responseText)) {
-    status = 401;
   }
 
   return new NextResponse(responseText, {

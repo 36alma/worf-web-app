@@ -1,6 +1,6 @@
 'use client';
 
-import {Archive, ArchiveRestore, Bell, CalendarDays, CheckSquare, FileText, Mail, MailOpen, Shield, Trash2, Users} from 'lucide-react';
+import {Archive, ArchiveRestore, Bell, CalendarDays, CheckSquare, FileText, Mail, MailOpen, Shield, Trash2, Users, Vote} from 'lucide-react';
 import {useLocale, useTranslations} from 'next-intl';
 import Badge from '@/components/ui/Badge';
 import {translateInboxActionStatus, translateNotificationCategory} from '@/lib/i18n/notifications';
@@ -13,6 +13,7 @@ const CATEGORY_ICON: Record<string, React.ReactNode> = {
   TASK: <CheckSquare size={16} strokeWidth={1.75} />,
   MINUTES: <FileText size={16} strokeWidth={1.75} />,
   POST: <FileText size={16} strokeWidth={1.75} />,
+  POLL: <Vote size={16} strokeWidth={1.75} />,
   GROUP: <Users size={16} strokeWidth={1.75} />,
   AUTH: <Shield size={16} strokeWidth={1.75} />,
   SYSTEM: <Bell size={16} strokeWidth={1.75} />

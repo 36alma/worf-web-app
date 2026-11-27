@@ -90,6 +90,8 @@ export default function InboxPanel({open, onClose, onChanged}: InboxPanelProps) 
       onClose();
       if (target.entity_type === 'minutes') {
         router.push(`/${locale}/groups/${groupPath}/minutes/${encodeURIComponent(target.entity_id)}`);
+      } else if (target.entity_type === 'poll') {
+        router.push(`/${locale}/groups/${groupPath}/polls/${encodeURIComponent(target.entity_id)}`);
       } else if (target.entity_type === 'event') {
         // No deep-link to a single event yet — land on the group's calendar.
         router.push(`/${locale}/groups/${groupPath}/calendar`);

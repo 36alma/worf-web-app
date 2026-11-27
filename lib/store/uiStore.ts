@@ -7,10 +7,13 @@ interface UiState {
   mobileSidebarOpen: boolean;
   selectedGroupId: string;
   selectedGroupName: string;
+  /** The open detail page's own title for the breadcrumb (e.g. a poll's question); not persisted. */
+  pageTitle: string;
   _lastUpdated?: number;
   toggleSidebar: () => void;
   setSidebarOpen: (open: boolean) => void;
   setSelectedGroupId: (groupId: string, groupName?: string) => void;
+  setPageTitle: (title: string) => void;
 }
 
 const customStorage = {
@@ -46,6 +49,7 @@ export const useUiStore = create<UiState>()(
       mobileSidebarOpen: false,
       selectedGroupId: '',
       selectedGroupName: '',
+      pageTitle: '',
       toggleSidebar: () => set((state) => ({mobileSidebarOpen: !state.mobileSidebarOpen})),
       setSidebarOpen: (open) => set({mobileSidebarOpen: open}),
       setSelectedGroupId: (groupId, groupName) => set((state) => {
@@ -57,7 +61,8 @@ export const useUiStore = create<UiState>()(
           selectedGroupName: groupName !== undefined ? groupName : state.selectedGroupName,
           _lastUpdated: Date.now()
         };
-      })
+      }),
+      setPageTitle: (title) => set({pageTitle: title})
     }),
     {
       name: 'worf-ui-store',

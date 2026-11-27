@@ -15,7 +15,7 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core';
 import { File, Folder, FolderPlus, FolderUp, FileUp, Plus, Star } from 'lucide-react';
-import { LayoutGrid, List, Search } from 'lucide-react';
+import { LayoutGrid, List, ListChecks, RefreshCw, Search, X } from 'lucide-react';
 import { listFiles, getStorageUsage, requestDownload, buildDownloadUrl, deleteFile, renameFile, starFile, unstarFile, moveFile, type FileListItem } from '@/lib/api/files';
 import { listFolder, createFolder, deleteFolder, renameFolder, starFolder, unstarFolder, moveFolder } from '@/lib/api/folders';
 import { translateFileApiError } from '@/lib/i18n/files';
@@ -27,7 +27,7 @@ import { usePagedDualList } from '@/hooks/usePagedDualList';
 import { useUploadQueue } from '@/hooks/useUploadQueue';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import Button from '@/components/ui/Button';
-import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem } from '@/components/ui/ContextMenu';
+import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '@/components/ui/ContextMenu';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/DropdownMenu';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { Input } from '@/components/ui/Input';
@@ -86,6 +86,9 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
   // post-mount, below.
   const [view, setView] = useState<ViewMode>('list');
   const isMobile = useMediaQuery('(max-width: 767px)');
+  // Touch devices get the background menu via the "New" button instead: Radix's
+  // long-press on the outer trigger would also fire when pressing an entry.
+  const isCoarsePointer = useMediaQuery('(pointer: coarse)');
   const effectiveView: ViewMode = isMobile ? 'grid' : view;
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isUploadOpen, setIsUploadOpen] = useState(false);
@@ -434,6 +437,13 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
       onDelete: (target) => setDeleteTarget(target),
     });
 
+  // Shared by the header "New" dropdown and the background right-click menu.
+  const newActions = [
+    { key: 'newFolder', icon: FolderPlus, label: t('newMenu.newFolder'), shortcut: 'Shift+N', onSelect: () => setIsNewFolderOpen(true) },
+    { key: 'uploadFile', icon: FileUp, label: t('newMenu.uploadFile'), shortcut: 'U', onSelect: () => setIsUploadOpen(true) },
+    { key: 'uploadFolder', icon: FolderUp, label: t('newMenu.uploadFolder'), shortcut: 'Shift+U', onSelect: () => folderInputRef.current?.click() },
+  ];
+
   const title = mode === 'group' ? t('groupPage.title') : t('page.title');
 
   return (
@@ -476,21 +486,13 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => setIsNewFolderOpen(true)}>
-                <FolderPlus size={16} strokeWidth={1.75} />
-                {t('newMenu.newFolder')}
-                <span className="ml-auto pl-6 text-xs text-[var(--text-tertiary)]">Shift+N</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setIsUploadOpen(true)}>
-                <FileUp size={16} strokeWidth={1.75} />
-                {t('newMenu.uploadFile')}
-                <span className="ml-auto pl-6 text-xs text-[var(--text-tertiary)]">U</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => folderInputRef.current?.click()}>
-                <FolderUp size={16} strokeWidth={1.75} />
-                {t('newMenu.uploadFolder')}
-                <span className="ml-auto pl-6 text-xs text-[var(--text-tertiary)]">Shift+U</span>
-              </DropdownMenuItem>
+              {newActions.map(({ key, icon: Icon, label, shortcut, onSelect }) => (
+                <DropdownMenuItem key={key} onSelect={onSelect}>
+                  <Icon size={16} strokeWidth={1.75} />
+                  {label}
+                  <span className="ml-auto pl-6 text-xs text-[var(--text-tertiary)]">{shortcut}</span>
+                </DropdownMenuItem>
+              ))}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -546,41 +548,81 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
         onClose={() => setRenameTarget(null)}
       />
 
-      {isLoading && entries.length === 0 ? (
-        <div className="space-y-2">
-          <div className="h-10 w-full animate-pulse rounded-lg bg-[var(--bg-elevated)]" />
-          <div className="h-10 w-full animate-pulse rounded-lg bg-[var(--bg-elevated)]" />
-          <div className="h-10 w-full animate-pulse rounded-lg bg-[var(--bg-elevated)]" />
-        </div>
-      ) : effectiveView === 'grid' ? (
-        <FileGrid
-          entries={filteredEntries}
-          selectedIds={selectedIds}
-          onToggleSelect={(entry) => setSelectedIds((current) => toggleSet(current, entry.id))}
-          onOpenFile={handleOpenFile}
-          onOpenFolder={handleOpenFolder}
-          onToggleStar={handleToggleStar}
-          getActionItems={getActionItems}
-        />
-      ) : (
-        <FileTable
-          entries={filteredEntries}
-          selectedIds={selectedIds}
-          onToggleSelect={(entry) => setSelectedIds((current) => toggleSet(current, entry.id))}
-          onOpenFile={handleOpenFile}
-          onOpenFolder={handleOpenFolder}
-          onToggleStar={handleToggleStar}
-          getActionItems={getActionItems}
-        />
-      )}
+      {/* Right-clicking empty space in the listing opens this menu; entries have
+          their own context menus, which preventDefault so this one stays closed. */}
+      <ContextMenu>
+        <ContextMenuTrigger asChild disabled={isCoarsePointer}>
+          <div className="min-h-[50vh] space-y-4">
+            {isLoading && entries.length === 0 ? (
+              <div className="space-y-2">
+                <div className="h-10 w-full animate-pulse rounded-lg bg-[var(--bg-elevated)]" />
+                <div className="h-10 w-full animate-pulse rounded-lg bg-[var(--bg-elevated)]" />
+                <div className="h-10 w-full animate-pulse rounded-lg bg-[var(--bg-elevated)]" />
+              </div>
+            ) : effectiveView === 'grid' ? (
+              <FileGrid
+                entries={filteredEntries}
+                selectedIds={selectedIds}
+                onToggleSelect={(entry) => setSelectedIds((current) => toggleSet(current, entry.id))}
+                onOpenFile={handleOpenFile}
+                onOpenFolder={handleOpenFolder}
+                onToggleStar={handleToggleStar}
+                getActionItems={getActionItems}
+              />
+            ) : (
+              <FileTable
+                entries={filteredEntries}
+                selectedIds={selectedIds}
+                onToggleSelect={(entry) => setSelectedIds((current) => toggleSet(current, entry.id))}
+                onOpenFile={handleOpenFile}
+                onOpenFolder={handleOpenFolder}
+                onToggleStar={handleToggleStar}
+                getActionItems={getActionItems}
+              />
+            )}
 
-      {!isLoading && hasMore && (
-        <div className="flex justify-center">
-          <Button type="button" variant="secondary" onClick={loadMore}>
-            {t('table.loadMore')}
-          </Button>
-        </div>
-      )}
+            {!isLoading && hasMore && (
+              <div className="flex justify-center">
+                <Button type="button" variant="secondary" onClick={loadMore}>
+                  {t('table.loadMore')}
+                </Button>
+              </div>
+            )}
+          </div>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          {newActions.map(({ key, icon: Icon, label, shortcut, onSelect }) => (
+            <ContextMenuItem key={key} onSelect={onSelect}>
+              <Icon size={16} strokeWidth={1.75} />
+              {label}
+              <span className="ml-auto pl-6 text-xs text-[var(--text-tertiary)]">{shortcut}</span>
+            </ContextMenuItem>
+          ))}
+          <ContextMenuSeparator />
+          <ContextMenuItem onSelect={refreshFilesAndStorage}>
+            <RefreshCw size={16} strokeWidth={1.75} />
+            {t('newMenu.refresh')}
+          </ContextMenuItem>
+          {filteredEntries.length > 0 && (
+            <ContextMenuItem onSelect={() => setSelectedIds(new Set(filteredEntries.map((entry) => entry.id)))}>
+              <ListChecks size={16} strokeWidth={1.75} />
+              {t('newMenu.selectAll')}
+            </ContextMenuItem>
+          )}
+          {selectedIds.size > 0 && (
+            <ContextMenuItem onSelect={() => setSelectedIds(new Set())}>
+              <X size={16} strokeWidth={1.75} />
+              {t('bulk.clear')}
+            </ContextMenuItem>
+          )}
+          {!isMobile && (
+            <ContextMenuItem onSelect={() => setView(effectiveView === 'list' ? 'grid' : 'list')}>
+              {effectiveView === 'list' ? <LayoutGrid size={16} strokeWidth={1.75} /> : <List size={16} strokeWidth={1.75} />}
+              {effectiveView === 'list' ? t('toolbar.view.grid') : t('toolbar.view.list')}
+            </ContextMenuItem>
+          )}
+        </ContextMenuContent>
+      </ContextMenu>
 
       <FileDetailSheet
         fileId={selectedFileId}
@@ -620,25 +662,6 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
         onCancel={() => setDeleteTarget(null)}
         onConfirm={() => void handleDeleteConfirm()}
       />
-      <ContextMenu>
-        <ContextMenuTrigger asChild>
-          <div className="min-h-[12rem]" />
-        </ContextMenuTrigger>
-        <ContextMenuContent>
-          <ContextMenuItem onSelect={() => setIsNewFolderOpen(true)}>
-            <FolderPlus size={16} strokeWidth={1.75} />
-            {t('newMenu.newFolder')}
-          </ContextMenuItem>
-          <ContextMenuItem onSelect={() => setIsUploadOpen(true)}>
-            <FileUp size={16} strokeWidth={1.75} />
-            {t('newMenu.uploadFile')}
-          </ContextMenuItem>
-          <ContextMenuItem onSelect={() => folderInputRef.current?.click()}>
-            <FolderUp size={16} strokeWidth={1.75} />
-            {t('newMenu.uploadFolder')}
-          </ContextMenuItem>
-        </ContextMenuContent>
-      </ContextMenu>
       <ConfirmDialog
         open={uploadPreview !== null}
         title={t('newMenu.previewTitle')}

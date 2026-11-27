@@ -37,4 +37,10 @@ describe('group sidebar navigation config', () => {
     expect(groupNavPermissionRequirements.roles).toEqual({anyOf: ['group.role.get']});
     expect(groupNavPermissionRequirements.permissions).toEqual({anyOf: ['group.permission.get.all']});
   });
+
+  it('shows the polls entry in group scope only, behind the poll read permission', () => {
+    expect(navPermissionRequirements.polls).toBe('GROUP_ONLY');
+    expect(groupNavPermissionRequirements.polls).toEqual({anyOf: ['group.poll.read']});
+    expect(hasPermissionRequirement({'group.poll.read': false}, groupNavPermissionRequirements.polls ?? null, {mode: 'explicit'})).toBe(false);
+  });
 });

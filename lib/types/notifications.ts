@@ -1,10 +1,10 @@
 export type NotificationChannel = 'MAIL' | 'PUSH' | 'TELEGRAM' | 'INBOX';
 
-export type NotificationCategory = 'EVENT' | 'TASK' | 'MINUTES' | 'POST' | 'GROUP' | 'AUTH' | 'SYSTEM';
+export type NotificationCategory = 'EVENT' | 'TASK' | 'MINUTES' | 'POST' | 'POLL' | 'GROUP' | 'AUTH' | 'SYSTEM';
 
 export type InboxFilter = 'all' | 'unread' | 'actionable' | 'archived';
 
-export type InboxEntityType = 'event' | 'task' | 'minutes' | 'post';
+export type InboxEntityType = 'event' | 'task' | 'minutes' | 'post' | 'poll';
 
 export type InboxActionKind = 'ACCEPT' | 'DECLINE' | 'OPEN';
 

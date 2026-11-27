@@ -49,6 +49,8 @@ export default function FileTable({
     {
       key: 'name',
       label: t('table.name'),
+      // Takes all leftover width so the other columns stay compact on the right.
+      className: 'w-full',
       render: (_value, row) => (
         <button
           type="button"
@@ -71,17 +73,20 @@ export default function FileTable({
     {
       key: 'type',
       label: t('table.type'),
-      render: (_value, row) => (row.kind === 'folder' ? t('table.folderType') : formatMimeType(row.mime_type)),
+      className: 'whitespace-nowrap',
+      render:(_value, row) => (row.kind === 'folder' ? t('table.folderType') : formatMimeType(row.mime_type)),
     },
     {
       key: 'size',
       label: t('table.size'),
-      render: (_value, row) => (row.kind === 'folder' ? '-' : formatFileSize(row.size_bytes)),
+      className: 'whitespace-nowrap',
+      render:(_value, row) => (row.kind === 'folder' ? '-' : formatFileSize(row.size_bytes)),
     },
     {
       key: 'date',
       label: t('table.uploadedAt'),
-      render: (_value, row) => {
+      className: 'whitespace-nowrap',
+      render:(_value, row) => {
         const iso = getEntryDateIso(row);
         return iso ? formatUploadedAt(iso) : '-';
       },
@@ -107,19 +112,6 @@ export default function FileTable({
         </button>
       ),
     }] : []),
-    {
-      key: 'actions',
-      label: t('table.actions'),
-      render: (_value, row) => (
-        <EntryActionsMenu
-          items={getActionItems(row)}
-          triggerLabel={t('table.actions')}
-          sheetTitle={t('table.actions')}
-          open={longPressId === row.id}
-          onOpenChange={(open) => setLongPressId(open ? row.id : null)}
-        />
-      ),
-    },
   ];
 
   return (
@@ -127,6 +119,17 @@ export default function FileTable({
       columns={columns}
       rows={entries}
       emptyState={<span className="text-sm text-[var(--text-tertiary)]">{t('table.emptyText')}</span>}
+      actionsLabel={t('table.actions')}
+      rowActions={(row) => (
+        <EntryActionsMenu
+          items={getActionItems(row)}
+          triggerLabel={t('table.actions')}
+          sheetTitle={t('table.actions')}
+          orientation="horizontal"
+          open={longPressId === row.id}
+          onOpenChange={(open) => setLongPressId(open ? row.id : null)}
+        />
+      )}
       rowWrapper={(row, tr) => (
         <FileTableRow row={row} tr={tr} getActionItems={getActionItems} onLongPress={() => setLongPressId(row.id)} />
       )}

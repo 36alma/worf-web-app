@@ -3,8 +3,9 @@
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import toast from 'react-hot-toast';
-import { Folder } from 'lucide-react';
+import { Folder, RotateCcw, Trash2 } from 'lucide-react';
 import DataTable, { type Column } from '@/components/ui/DataTable';
+import EntryActionsMenu, { type ActionMenuItem } from './EntryActionsMenu';
 import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import EmptyState from '@/components/ui/EmptyState';
@@ -101,25 +102,33 @@ export default function TrashView() {
     {
       key: 'name',
       label: t('table.name'),
-      render: (_value, row) => (
+      className: 'w-full',
+      render:(_value, row) => (
         <span className="flex items-center gap-2">
           {row.kind === 'folder' && <Folder size={16} strokeWidth={1.5} className="text-[var(--text-tertiary)]" />}
           {row.kind === 'file' ? row.original_name : row.name}
         </span>
       ),
     },
-    { key: 'type', label: t('table.type'), render: (_value, row) => (row.kind === 'folder' ? t('table.folderType') : formatMimeType(row.mime_type)) },
-    { key: 'size', label: t('table.size'), render: (_value, row) => (row.kind === 'folder' ? '-' : formatFileSize(row.size_bytes)) },
-    { key: 'deletedAt', label: t('trash.table.deletedAt'), render: (_value, row) => (row.deleted_at ? formatUploadedAt(row.deleted_at) : '-') },
+    { key: 'type', label: t('table.type'), className: 'whitespace-nowrap', render: (_value, row) => (row.kind === 'folder' ? t('table.folderType') : formatMimeType(row.mime_type)) },
+    { key: 'size', label: t('table.size'), className: 'whitespace-nowrap', render: (_value, row) => (row.kind === 'folder' ? '-' : formatFileSize(row.size_bytes)) },
+    { key: 'deletedAt', label: t('trash.table.deletedAt'), className: 'whitespace-nowrap', render: (_value, row) => (row.deleted_at ? formatUploadedAt(row.deleted_at) : '-') },
+  ];
+
+  const getActionItems = (entry: TrashEntry): ActionMenuItem[] => [
     {
-      key: 'actions',
-      label: t('table.actions'),
-      render: (_value, row) => (
-        <div className="flex items-center gap-1">
-          <Button variant="ghost" size="sm" loading={restoringId === row.id} onClick={() => handleRestore(row)}>{t('trash.restore')}</Button>
-          <Button variant="danger" size="sm" onClick={() => setDeleteTarget(row)}>{t('trash.permanentDelete')}</Button>
-        </div>
-      ),
+      key: 'restore',
+      label: t('trash.restore'),
+      icon: <RotateCcw size={16} strokeWidth={1.75} />,
+      disabled: restoringId !== null,
+      onSelect: () => void handleRestore(entry),
+    },
+    {
+      key: 'permanentDelete',
+      label: t('trash.permanentDelete'),
+      icon: <Trash2 size={16} strokeWidth={1.75} />,
+      variant: 'danger',
+      onSelect: () => setDeleteTarget(entry),
     },
   ];
 
@@ -136,7 +145,20 @@ export default function TrashView() {
       ) : entries.length === 0 ? (
         <EmptyState>{t('trash.emptyText')}</EmptyState>
       ) : (
-        <DataTable columns={columns} rows={entries} emptyState={<span className="text-sm text-[var(--text-tertiary)]">{t('trash.emptyText')}</span>} />
+        <DataTable
+          columns={columns}
+          rows={entries}
+          emptyState={<span className="text-sm text-[var(--text-tertiary)]">{t('trash.emptyText')}</span>}
+          actionsLabel={t('table.actions')}
+          rowActions={(row) => (
+            <EntryActionsMenu
+              items={getActionItems(row)}
+              triggerLabel={t('table.actions')}
+              sheetTitle={t('table.actions')}
+              orientation="horizontal"
+            />
+          )}
+        />
       )}
 
       {!isLoading && hasMore && (

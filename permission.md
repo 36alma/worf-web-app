@@ -48,6 +48,11 @@ Ez a dokumentum a backend jelenlegi kódja alapján készült (`app/api/v1/*`, `
 | `group.post.delete` | Csoport poszt törlés (alapjog) | `POST /v1/group/post/delete` |
 | `group.post.modify.other` | Más felhasználó csoportos posztjának módosítása (kiegészítő jog, service-szint) | Nincs külön endpoint dekorátor; `POST /v1/group/post/modify` belső ellenőrzésében használva |
 | `group.post.delete.other` | Más felhasználó csoportos posztjának törlése (kiegészítő jog, service-szint) | Nincs külön endpoint dekorátor; `POST /v1/group/post/delete` belső ellenőrzésében használva |
+| `group.poll.create` | Szavazás létrehozása | `POST /v1/poll/create` |
+| `group.poll.read` | Szavazás(ok) lekérdezése (a Szavazások menüpont is ehhez kötött) | `POST /v1/poll/get`, `POST /v1/poll/list` |
+| `group.poll.modify` | Szavazás és opcióinak szerkesztése, aktiválás, lezárás | `POST /v1/poll/modify`, `POST /v1/poll/activate`, `POST /v1/poll/close`, `POST /v1/poll/option/{add,modify,reorder,delete}` |
+| `group.poll.delete` | Szavazás törlése (a szavazatokkal együtt) | `POST /v1/poll/delete` |
+| `group.poll.vote` | Szavazat leadása (csak bejelentkezve, `Bearer` kötelező) | `POST /v1/vote/cast` |
 | `group.role.create` | Csoportszerepkör létrehozása (nem admin endpoint) | `POST /v1/group/role/create` |
 | `group.role.get` | Csoportszerepkör(ök) lekérdezése (nem admin endpoint) | `POST /v1/group/role/get` |
 | `group.role.modify` | Csoportszerepkör módosítása (nem admin endpoint) | `POST /v1/group/role/modify` |

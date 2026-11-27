@@ -25,6 +25,7 @@ const KNOWN_ROUTE_SEGMENTS = [
   'calendar',
   'tasks',
   'posts',
+  'polls',
   'members',
   'roles',
   'permissions',

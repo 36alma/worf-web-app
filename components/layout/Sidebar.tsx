@@ -230,7 +230,8 @@ function SidebarContent({ isMobile }: { isMobile?: boolean }) {
   }, [groups, isGroupsLoadError, isGroupsLoaded, pathGroupId, setSelectedGroupId]);
 
   useEffect(() => {
-    let mounted = true;
+    // No "mounted" guard on purpose: writing the status to the store flips `groupPermissionsStatusById`, which
+    // re-runs this effect and would discard the response, leaving the group stuck in `loading` forever.
     const loadSelectedGroupPermissions = async () => {
       if (!activeGroupId) return;
       const permissionStatus = groupPermissionsStatusById[activeGroupId];
@@ -238,19 +239,12 @@ function SidebarContent({ isMobile }: { isMobile?: boolean }) {
       setGroupPermissionsLoading(activeGroupId, true);
       try {
         const permissions = await getGroupPermissions(activeGroupId);
-        if (mounted) {
-          setGroupPermissions(activeGroupId, permissions);
-        }
+        setGroupPermissions(activeGroupId, permissions);
       } catch {
-        if (mounted) {
-          setGroupPermissionsError(activeGroupId);
-        }
+        setGroupPermissionsError(activeGroupId);
       }
     };
     void loadSelectedGroupPermissions();
-    return () => {
-      mounted = false;
-    };
   }, [
     activeGroupId,
     groupPermissionsStatusById,

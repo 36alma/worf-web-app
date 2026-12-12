@@ -10,8 +10,7 @@
   },
   "nav": {
     "workspace": "Workspace",
-    "scope_global": "Global",
-    "scope_group": "Group",
+    "exit_group": "Leave group view",
     "poll_pending": "Waiting for your vote",
     "navigation": "Navigation",
     "dashboard": "Dashboard",

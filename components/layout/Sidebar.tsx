@@ -7,7 +7,7 @@ import * as ScrollArea from '@radix-ui/react-scroll-area';
 import * as Select from '@radix-ui/react-select';
 import * as Separator from '@radix-ui/react-separator';
 import * as Tooltip from '@radix-ui/react-tooltip';
-import { CalendarDays, Check, ChevronDown, ClipboardList, FolderOpen, Home, ScrollText, Shield, Sparkles, StickyNote, Users, Vote, X } from 'lucide-react';
+import { CalendarDays, Check, ChevronDown, ClipboardList, LogOut, FolderOpen, Home, ScrollText, Shield, Sparkles, StickyNote, Users, Vote, X } from 'lucide-react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { useParams, usePathname, useRouter } from 'next/navigation';
@@ -264,23 +264,6 @@ function SidebarContent({ isMobile }: { isMobile?: boolean }) {
     ? groupPermissionsStatusById[activeGroupId] ?? 'idle'
     : 'loaded';
 
-  // Remembered so that switching back from global to group mode returns to the group the user came from.
-  const LAST_GROUP_KEY = 'worf_last_group_id';
-  useEffect(() => {
-    if (activeGroupId && typeof window !== 'undefined') localStorage.setItem(LAST_GROUP_KEY, activeGroupId);
-  }, [activeGroupId]);
-
-  const handleScopeChange = (scope: 'global' | 'group') => {
-    if (scope === 'global') {
-      if (activeGroupId) handleGroupSelect('');
-      return;
-    }
-    if (activeGroupId || groups.length === 0) return;
-    const last = typeof window !== 'undefined' ? localStorage.getItem(LAST_GROUP_KEY) : null;
-    const target = groups.find((group) => group.id === last) ?? groups[0];
-    handleGroupSelect(target.id);
-  };
-
   const handleGroupSelect = (groupId: string) => {
     const selectedGroup = groups.find(g => g.id === groupId);
     setSelectedGroupId(groupId, selectedGroup?.name);
@@ -379,33 +362,15 @@ function SidebarContent({ isMobile }: { isMobile?: boolean }) {
               {canOpenGroups && isGroupsLoaded && groups.length > 0 && (
                 <section>
                   <p className="mb-3 px-2 text-[11px] uppercase tracking-[0.05em] text-[var(--text-tertiary)]">{t('workspace')}</p>
-                  <div role="group" aria-label={t('workspace')} className="mb-2 grid grid-cols-2 gap-1 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-input)] p-1">
-                    {(['global', 'group'] as const).map((scope) => {
-                      const selected = (scope === 'group') === !!activeGroupId;
-                      return (
-                        <button
-                          key={scope}
-                          type="button"
-                          aria-pressed={selected}
-                          onClick={() => handleScopeChange(scope)}
-                          className={`h-8 rounded-[6px] text-[12px] font-medium transition-colors ${selected
-                            ? 'bg-[var(--accent-subtle)] text-[var(--accent)]'
-                            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
-                            }`}
-                        >
-                          {t(scope === 'global' ? 'scope_global' : 'scope_group')}
-                        </button>
-                      );
-                    })}
-                  </div>
                   <Collapsible.Root open={groupSectionOpen} onOpenChange={setGroupSectionOpen}>
                     <Collapsible.Content>
-                      {activeGroupId && (
-                      <Select.Root value={activeGroupId} onValueChange={(value) => handleGroupSelect(value)}>
+                      <Select.Root value={activeGroupId || '__none__'} onValueChange={(value) => handleGroupSelect(value === '__none__' ? '' : value)}>
                         <Select.Trigger className="workspace-select inline-flex h-[var(--input-height)] w-full items-center justify-between rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-input)] px-3 text-sm text-[var(--text-primary)] hover:border-[var(--border-hover)]">
                           <span className="truncate">
                             <Select.Value placeholder={groupsT('team_selector_placeholder')}>
-                              {groups.find((g) => g.id === activeGroupId)?.name || selectedGroupName || groupsT('team_selector_placeholder')}
+                              {activeGroupId
+                                ? groups.find((g) => g.id === activeGroupId)?.name || selectedGroupName || groupsT('team_selector_placeholder')
+                                : groupsT('team_selector_placeholder')}
                             </Select.Value>
                           </span>
                           <Select.Icon className="ml-2 flex-shrink-0">
@@ -415,6 +380,15 @@ function SidebarContent({ isMobile }: { isMobile?: boolean }) {
                         <Select.Portal>
                           <Select.Content className="dropdown-content z-50 max-h-64 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-elevated)] p-1">
                             <Select.Viewport>
+                              {activeGroupId && (
+                                <>
+                                  <Select.Item value="__none__" className="relative flex cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] bg-[var(--accent-subtle)] px-3 py-2 text-sm font-medium text-[var(--accent)] data-[highlighted]:bg-[var(--accent)] data-[highlighted]:text-white data-[highlighted]:outline-none">
+                                    <LogOut size={14} strokeWidth={1.75} />
+                                    <Select.ItemText>{t('exit_group')}</Select.ItemText>
+                                  </Select.Item>
+                                  <Select.Separator className="my-1 h-px bg-[var(--border-subtle)]" />
+                                </>
+                              )}
                               {groups.map((group) => (
                                 <Select.Item key={group.id} value={group.id} className="relative flex cursor-pointer items-center rounded-[var(--radius-sm)] py-2 pl-8 pr-3 text-sm text-[var(--text-primary)] data-[highlighted]:bg-[var(--bg-hover)] data-[highlighted]:outline-none">
                                   <Select.ItemIndicator className="absolute left-2"><Check size={14} strokeWidth={1.75} /></Select.ItemIndicator>
@@ -425,7 +399,6 @@ function SidebarContent({ isMobile }: { isMobile?: boolean }) {
                           </Select.Content>
                         </Select.Portal>
                       </Select.Root>
-                      )}
                     </Collapsible.Content>
                   </Collapsible.Root>
                 </section>

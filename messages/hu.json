@@ -10,8 +10,7 @@
   },
   "nav": {
     "workspace": "Munkaterület",
-    "scope_global": "Globális",
-    "scope_group": "Csoport",
+    "exit_group": "Kilépés a csoportból",
     "poll_pending": "Szavazásra vár",
     "navigation": "Navigáció",
     "dashboard": "Vezérlőpult",

@@ -34,7 +34,7 @@ export interface UsePendingPollsOptions {
 
 /**
  * The sidebar "to do" for polls: there is no global pending-polls endpoint, so the unread POLL notifications are
- * the candidates and each is confirmed with `poll/get` — only `ACTIVE` polls the user has not voted in count.
+ * the candidates (the backend has no POLL category filter, so they are picked by entity type) and each is confirmed with `poll/get` — only `ACTIVE` polls the user has not voted in count.
  * Group ids in notifications are opaque and change per response, so they are only ever sent back verbatim.
  */
 export function usePendingPolls({enabled = true, groupName = '', refreshKey = ''}: UsePendingPollsOptions = {}) {
@@ -46,7 +46,7 @@ export function usePendingPolls({enabled = true, groupName = '', refreshKey = ''
 
     const run = async () => {
       try {
-        const {data} = await listInbox({filter: 'unread', category: 'POLL', load_number: 50});
+        const {data} = await listInbox({filter: 'unread', load_number: 50});
         const targets = pollTargets(data.items ?? []).slice(0, MAX_CHECKED);
         const polls = await Promise.all(
           targets.map(async ({pollId, groupId: gid, groupName: name}) => {

@@ -1,7 +1,7 @@
 'use client';
 
 import {CalendarRange, Clock} from 'lucide-react';
-import {useEffect, useMemo, useState} from 'react';
+import {useCallback, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import clsx from 'clsx';
 import {useTimelineData} from './useTimelineData';
 import {
@@ -50,18 +50,16 @@ function toStartOfDay(date: Date) {
   return value;
 }
 
-function toEndOfDay(date: Date) {
+// Naptári napokkal számol (az időpont megmarad), így az óraátállítás sem csúsztat.
+function addDays(date: Date, days: number) {
   const value = new Date(date);
-  value.setHours(23, 59, 59, 999);
+  value.setDate(value.getDate() + days);
   return value;
 }
 
-function addDays(date: Date, days: number) {
-  return new Date(date.getTime() + days * DAY_MS);
-}
-
+// Naptári napok különbsége (DST-biztos).
 function diffDays(start: Date, end: Date) {
-  return Math.floor((toStartOfDay(end).getTime() - toStartOfDay(start).getTime()) / DAY_MS);
+  return Math.round((toStartOfDay(end).getTime() - toStartOfDay(start).getTime()) / DAY_MS);
 }
 
 function startOfWeek(date: Date) {
@@ -121,13 +119,14 @@ function getBarTone(task: Task) {
 
 type DragMode = 'move' | 'resize-start' | 'resize-end';
 
-interface DragState {
+interface DragSession {
   taskId: string;
   mode: DragMode;
   pointerStartX: number;
   originalStart: Date;
   originalEnd: Date;
   originalHasDueAt: boolean;
+  originalDueIso: string | null;
 }
 
 interface DraftSchedule {
@@ -136,10 +135,37 @@ interface DraftSchedule {
   hasDueAt: boolean;
 }
 
-function toIsoAtNoon(date: Date) {
-  const value = new Date(date);
-  value.setHours(12, 0, 0, 0);
-  return value.toISOString();
+/**
+ * Az eredeti ütemezésből és a napokban mért elmozdulásból kiszámolja az új szakaszt.
+ * Bal szél: csak a kezdés változik; jobb szél: csak a zárás; középen húzva a hossz marad.
+ * A kezdés sosem lehet a zárás után.
+ */
+export function computeDraft(
+  mode: DragMode,
+  original: {start: Date; end: Date; hasDueAt: boolean},
+  deltaDays: number
+): DraftSchedule {
+  const {start, end, hasDueAt} = original;
+
+  if (mode === 'move') {
+    return {start: addDays(start, deltaDays), end: addDays(end, deltaDays), hasDueAt};
+  }
+
+  if (mode === 'resize-start') {
+    let nextStart = addDays(start, deltaDays);
+    if (hasDueAt && nextStart.getTime() > end.getTime()) {
+      nextStart = new Date(end);
+    }
+    // Határidő nélküli feladatnál a zárás a kezdésből levezetett (kezdés + 1 nap).
+    const nextEnd = hasDueAt ? end : new Date(nextStart.getTime() + DAY_MS);
+    return {start: nextStart, end: nextEnd, hasDueAt};
+  }
+
+  let nextEnd = addDays(end, deltaDays);
+  if (nextEnd.getTime() < start.getTime()) {
+    nextEnd = new Date(start);
+  }
+  return {start, end: nextEnd, hasDueAt: hasDueAt || deltaDays !== 0};
 }
 
 export default function TimelineView({
@@ -150,112 +176,167 @@ export default function TimelineView({
   tasks
 }: TimelineViewProps) {
   const {items} = useTimelineData(tasks, permissions.task.read);
-  const [dragState, setDragState] = useState<DragState | null>(null);
   const [drafts, setDrafts] = useState<Record<string, DraftSchedule>>({});
-  const [dragMoved, setDragMoved] = useState(false);
-  const [suppressClickTaskId, setSuppressClickTaskId] = useState<string | null>(null);
+  const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const sessionRef = useRef<DragSession | null>(null);
+  const draftRef = useRef<DraftSchedule | null>(null);
+  const savingRef = useRef<Set<string>>(new Set());
+  const suppressClickRef = useRef<string | null>(null);
+  const onChangeRef = useRef(onTaskScheduleChange);
+  const anchorRef = useRef<Date | null>(null);
+  const prevStartRef = useRef<Date | null>(null);
+
+  useLayoutEffect(() => {
+    onChangeRef.current = onTaskScheduleChange;
+  }, [onTaskScheduleChange]);
+
   const displayItems = useMemo(() => items.map((item) => {
     const draft = drafts[item.id];
-    if (!draft) {
-      return item;
-    }
-
-    return {
-      ...item,
-      start: draft.start,
-      end: draft.end,
-      hasDueAt: draft.hasDueAt
-    };
+    return draft ? {...item, start: draft.start, end: draft.end, hasDueAt: draft.hasDueAt} : item;
   }), [drafts, items]);
 
-  useEffect(() => {
-    if (!dragState) {
+  // Az időtengely origója csak balra bővülhet, így a kezdés korábbra húzásakor
+  // a többi kártya nem ugrik el; a görgetést az origó eltolódásával kompenzáljuk.
+  let start = anchorRef.current ?? new Date();
+  let end = start;
+  let totalDays = 1;
+  if (displayItems.length > 0) {
+    const rawStart = displayItems.reduce((min, item) => item.start < min ? item.start : min, displayItems[0].start);
+    const rawEnd = displayItems.reduce((max, item) => item.end > max ? item.end : max, displayItems[0].end);
+    const computedStart = addDays(toStartOfDay(rawStart), -2);
+    if (!anchorRef.current || computedStart.getTime() < anchorRef.current.getTime()) {
+      anchorRef.current = computedStart;
+    }
+    start = anchorRef.current;
+    end = addDays(toStartOfDay(rawEnd), 2);
+    totalDays = Math.max(1, diffDays(start, end) + 1);
+  }
+
+  const startTime = start.getTime();
+  useLayoutEffect(() => {
+    const previous = prevStartRef.current;
+    const current = new Date(startTime);
+    prevStartRef.current = current;
+    if (previous && current.getTime() < previous.getTime() && scrollRef.current) {
+      scrollRef.current.scrollLeft += diffDays(current, previous) * DAY_WIDTH;
+    }
+  }, [startTime]);
+
+  const clearDraft = useCallback((taskId: string) => {
+    setDrafts((current) => {
+      const next = {...current};
+      delete next[taskId];
+      return next;
+    });
+  }, []);
+
+  const finishDrag = useCallback(async (commit: boolean) => {
+    const session = sessionRef.current;
+    const draft = draftRef.current;
+    sessionRef.current = null;
+    draftRef.current = null;
+    setActiveTaskId(null);
+    window.removeEventListener('pointermove', moveListenerRef.current);
+    window.removeEventListener('pointerup', upListenerRef.current);
+    window.removeEventListener('pointercancel', cancelListenerRef.current);
+
+    if (!session) return;
+
+    const startChanged = !!draft && draft.start.getTime() !== session.originalStart.getTime();
+    const endChanged = !!draft && (
+      draft.hasDueAt !== session.originalHasDueAt
+      || (draft.hasDueAt && draft.end.getTime() !== session.originalEnd.getTime())
+    );
+
+    if (!commit || !draft || (!startChanged && !endChanged)) {
+      clearDraft(session.taskId);
       return;
     }
 
-    const handlePointerMove = (event: PointerEvent) => {
-      const deltaDays = Math.round((event.clientX - dragState.pointerStartX) / DAY_WIDTH);
-      setDragMoved(deltaDays !== 0);
+    suppressClickRef.current = session.taskId;
+    savingRef.current.add(session.taskId);
+    try {
+      await onChangeRef.current(session.taskId, {
+        // A nem érintett mező eredeti értéke változatlanul megy vissza.
+        started_at: startChanged ? draft.start.toISOString() : session.originalStart.toISOString(),
+        due_at: !draft.hasDueAt
+          ? null
+          : endChanged ? draft.end.toISOString() : session.originalDueIso
+      });
+    } catch {
+      // Hiba esetén a draft eldobásával az eredeti állapot látszik újra.
+    } finally {
+      savingRef.current.delete(session.taskId);
+      clearDraft(session.taskId);
+    }
+  }, [clearDraft]);
 
-      let nextStart = dragState.originalStart;
-      let nextEnd = dragState.originalEnd;
-      let hasDueAt = dragState.originalHasDueAt;
+  const moveListenerRef = useRef<(event: PointerEvent) => void>(() => undefined);
+  const upListenerRef = useRef<() => void>(() => undefined);
+  const cancelListenerRef = useRef<() => void>(() => undefined);
 
-      if (dragState.mode === 'move') {
-        nextStart = addDays(dragState.originalStart, deltaDays);
-        nextEnd = addDays(dragState.originalEnd, deltaDays);
-      }
+  const beginDrag = useCallback((
+    item: {id: string; start: Date; end: Date; hasDueAt: boolean; task: Task},
+    mode: DragMode,
+    event: React.PointerEvent
+  ) => {
+    if (!permissions.task.modify || savingRef.current.has(item.id) || event.button > 0) {
+      return;
+    }
 
-      if (dragState.mode === 'resize-start') {
-        const candidate = addDays(dragState.originalStart, deltaDays);
-        nextStart = candidate > dragState.originalEnd ? dragState.originalEnd : candidate;
-      }
+    event.preventDefault();
+    event.stopPropagation();
 
-      if (dragState.mode === 'resize-end') {
-        hasDueAt = true;
-        const minEnd = dragState.originalStart;
-        const candidate = addDays(dragState.originalEnd, deltaDays);
-        nextEnd = candidate < minEnd ? minEnd : candidate;
-      }
+    sessionRef.current = {
+      taskId: item.id,
+      mode,
+      pointerStartX: event.clientX,
+      originalStart: item.start,
+      originalEnd: item.end,
+      originalHasDueAt: item.hasDueAt,
+      originalDueIso: item.task.due_at ?? null
+    };
+    draftRef.current = null;
+    setActiveTaskId(item.id);
 
-      setDrafts((current) => ({
-        ...current,
-        [dragState.taskId]: {
-          start: toStartOfDay(nextStart),
-          end: toStartOfDay(nextEnd),
-          hasDueAt
+    moveListenerRef.current = (moveEvent: PointerEvent) => {
+      const session = sessionRef.current;
+      if (!session) return;
+      const deltaDays = Math.round((moveEvent.clientX - session.pointerStartX) / DAY_WIDTH);
+      const draft = computeDraft(session.mode, {
+        start: session.originalStart,
+        end: session.originalEnd,
+        hasDueAt: session.originalHasDueAt
+      }, deltaDays);
+      draftRef.current = deltaDays === 0 ? null : draft;
+      setDrafts((current) => {
+        if (deltaDays === 0) {
+          if (!(session.taskId in current)) return current;
+          const next = {...current};
+          delete next[session.taskId];
+          return next;
         }
-      }));
+        return {...current, [session.taskId]: draft};
+      });
+    };
+    upListenerRef.current = () => {
+      void finishDrag(true);
+    };
+    cancelListenerRef.current = () => {
+      void finishDrag(false);
     };
 
-    const handlePointerUp = async () => {
-      const draft = drafts[dragState.taskId];
-      const shouldCommit = draft && dragMoved && (
-        draft.start.getTime() !== toStartOfDay(dragState.originalStart).getTime()
-        || draft.end.getTime() !== toStartOfDay(dragState.originalEnd).getTime()
-        || draft.hasDueAt !== dragState.originalHasDueAt
-      );
+    window.addEventListener('pointermove', moveListenerRef.current);
+    window.addEventListener('pointerup', upListenerRef.current);
+    window.addEventListener('pointercancel', cancelListenerRef.current);
+  }, [finishDrag, permissions.task.modify]);
 
-      setDragState(null);
-      if (dragMoved) {
-        setSuppressClickTaskId(dragState.taskId);
-      }
-
-      if (!shouldCommit || !draft) {
-        setDrafts((current) => {
-          const next = {...current};
-          delete next[dragState.taskId];
-          return next;
-        });
-        setDragMoved(false);
-        return;
-      }
-
-      const previousDraft = draft;
-      setDragMoved(false);
-
-      try {
-        await onTaskScheduleChange(dragState.taskId, {
-          started_at: toIsoAtNoon(previousDraft.start),
-          due_at: previousDraft.hasDueAt ? toIsoAtNoon(previousDraft.end) : null
-        });
-      } finally {
-        setDrafts((current) => {
-          const next = {...current};
-          delete next[dragState.taskId];
-          return next;
-        });
-      }
-    };
-
-    window.addEventListener('pointermove', handlePointerMove);
-    window.addEventListener('pointerup', handlePointerUp);
-
-    return () => {
-      window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('pointerup', handlePointerUp);
-    };
-  }, [dragMoved, dragState, drafts, onTaskScheduleChange]);
+  useLayoutEffect(() => () => {
+    window.removeEventListener('pointermove', moveListenerRef.current);
+    window.removeEventListener('pointerup', upListenerRef.current);
+    window.removeEventListener('pointercancel', cancelListenerRef.current);
+  }, []);
 
   if (!permissions.task.read) {
     return null;
@@ -275,17 +356,11 @@ export default function TimelineView({
     );
   }
 
-  const rawStart = items.reduce((min, item) => item.start < min ? item.start : min, items[0].start);
-  const rawEnd = items.reduce((max, item) => item.end > max ? item.end : max, items[0].end);
-  const start = addDays(toStartOfDay(rawStart), -1);
-  const end = addDays(toEndOfDay(rawEnd), 2);
-  const totalDays = Math.max(1, diffDays(start, end) + 1);
-  const totalMs = Math.max(DAY_MS, end.getTime() - start.getTime());
   const days = Array.from({length: totalDays}, (_, index) => addDays(start, index));
   const weekSegments = buildWeekSegments(days);
   const today = toStartOfDay(new Date()).getTime();
   const timelineWidth = totalDays * DAY_WIDTH;
-  const activeDragTaskId = dragState?.taskId ?? null;
+  const activeDragTaskId = activeTaskId;
 
   return (
     <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-surface-1">
@@ -302,7 +377,7 @@ export default function TimelineView({
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto scrollbar-thin">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto scrollbar-thin">
         <div
           className="min-h-full"
           style={{minWidth: SIDEBAR_WIDTH + timelineWidth}}
@@ -373,44 +448,16 @@ export default function TimelineView({
                  return null;
                }
 
-               const startMs = Math.max(start.getTime(), normalizedStart.getTime());
-               const inclusiveEnd = Math.min(end.getTime(), toEndOfDay(normalizedEnd).getTime());
-               const leftPct = ((startMs - start.getTime()) / totalMs) * 100;
-               const widthPct = Math.max(((inclusiveEnd - startMs) / totalMs) * 100, (DAY_MS / totalMs) * 100);
+               const startIndex = diffDays(start, normalizedStart);
+               const endIndex = Math.max(startIndex, diffDays(start, normalizedEnd));
+               const leftPx = startIndex * DAY_WIDTH;
+               const widthPx = (endIndex - startIndex + 1) * DAY_WIDTH;
                const barTone = getBarTone(item.task);
                const issueKey = item.task.issue_key || item.name;
                const priorityLabel = item.task.priority ? (PRIORITY_LABELS[item.task.priority] || item.task.priority) : null;
                const statusLabel = STATUS_LABELS[item.task.status as keyof typeof STATUS_LABELS] || item.task.status;
 
               const isDragging = activeDragTaskId === item.id;
-
-              const beginDrag = (mode: DragMode, event: React.PointerEvent<HTMLButtonElement | HTMLSpanElement>) => {
-                if (!permissions.task.modify) {
-                  return;
-                }
-
-                event.preventDefault();
-                event.stopPropagation();
-
-                setDragMoved(false);
-                setDragState({
-                  taskId: item.id,
-                  mode,
-                  pointerStartX: event.clientX,
-                  originalStart: item.start,
-                  originalEnd: item.end,
-                  originalHasDueAt: item.hasDueAt
-                });
-
-                setDrafts((current) => ({
-                  ...current,
-                  [item.id]: {
-                    start: toStartOfDay(item.start),
-                    end: toStartOfDay(item.end),
-                    hasDueAt: item.hasDueAt
-                  }
-                }));
-              };
 
               return (
                 <div
@@ -467,14 +514,14 @@ export default function TimelineView({
                       type="button"
                       disabled={item.isDisabled}
                       onClick={() => {
-                        if (suppressClickTaskId === item.id) {
-                          setSuppressClickTaskId(null);
+                        if (suppressClickRef.current === item.id) {
+                          suppressClickRef.current = null;
                           return;
                         }
 
                         onTaskClick(item.task);
                       }}
-                      onPointerDown={(event) => beginDrag('move', event)}
+                      onPointerDown={(event) => beginDrag(item, 'move', event)}
                       className={clsx(
                          'absolute top-1/2 z-10 flex h-9 min-w-[60px] -translate-y-1/2 items-center overflow-hidden rounded-full border border-white/10 px-3 text-left transition-all',
                         barTone,
@@ -483,8 +530,9 @@ export default function TimelineView({
                         isDragging && 'z-20 brightness-110 ring-2 ring-accent'
                       )}
                       style={{
-                        left: `calc(${leftPct}% + 6px)`,
-                        width: `max(calc(${widthPct}% - 12px), 60px)`
+                        left: leftPx + 6,
+                        width: Math.max(widthPx - 12, 60),
+                        touchAction: permissions.task.modify ? 'none' : undefined
                       }}
                       title={`${item.name} (${issueKey})`}
                     >
@@ -495,14 +543,14 @@ export default function TimelineView({
                       {permissions.task.modify ? (
                         <span
                           role="presentation"
-                          onPointerDown={(event) => beginDrag('resize-start', event)}
+                          onPointerDown={(event) => beginDrag(item, 'resize-start', event)}
                           className="absolute left-1 top-1/2 h-6 w-2 -translate-y-1/2 rounded-full bg-white/60 shadow-sm"
                         />
                       ) : null}
                       {permissions.task.modify ? (
                         <span
                           role="presentation"
-                          onPointerDown={(event) => beginDrag('resize-end', event)}
+                          onPointerDown={(event) => beginDrag(item, 'resize-end', event)}
                           className="absolute right-1 top-1/2 h-6 w-2 -translate-y-1/2 rounded-full bg-white/60 shadow-sm"
                         />
                       ) : null}
@@ -520,13 +568,13 @@ export default function TimelineView({
                       <>
                         <div
                           className="absolute top-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-2.5 py-1 text-[10px] font-medium uppercase tracking-[0.16em] text-[var(--text-secondary)] backdrop-blur"
-                           style={{left: `max(0px, calc(${leftPct}%))`}}
+                           style={{left: Math.max(0, leftPx)}}
                          >
                            Elkezdve {formatDayLabel(item.start)}
                          </div>
                         <div
                           className="absolute top-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-2.5 py-1 text-[10px] font-medium uppercase tracking-[0.16em] text-[var(--text-secondary)] backdrop-blur"
-                           style={{left: `max(0px, calc(${leftPct + widthPct}% - 110px))`}}
+                           style={{left: Math.max(0, leftPx + widthPx - 110)}}
                          >
                            Határidő {formatDayLabel(item.end)}
                          </div>

@@ -1,13 +1,14 @@
 'use client';
 
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useLocale, useTranslations} from 'next-intl';
 import Link from 'next/link';
-import {BellRing, FileUp, Plus, Trash2} from 'lucide-react';
+import {BellRing, FileUp, Plus, Search, Trash2, X} from 'lucide-react';
 import toast from 'react-hot-toast';
 
 import Button from '@/components/ui/Button';
 import Skeleton from '@/components/ui/Skeleton';
+import {Input} from '@/components/ui/Input';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
 import MinutesCard from './MinutesCard';
 import {
@@ -19,6 +20,7 @@ import {
 } from './types';
 import {listMinutes, listMinutesTags, listPendingWitnessMinutes} from '@/lib/api/minutes';
 import {translateMinutesApiError, translateMinutesStatus} from '@/lib/i18n/minutes';
+import {matchesSearch} from '@/lib/utils/search';
 
 export interface MinutesListClientProps {
   groupId: string;
@@ -26,6 +28,9 @@ export interface MinutesListClientProps {
 }
 
 const ALL = 'ALL';
+const PAGE_SIZE = 20;
+/** While searching, the remaining pages are loaded automatically — up to this many pages. */
+const MAX_SEARCH_PAGES = 25;
 
 /** Which records the list shows: the default hides the archived ones (`archived_at`), `all` sends `archived: null`. */
 type ArchivedView = 'active' | 'archived' | 'all';
@@ -49,26 +54,76 @@ export default function MinutesListClient({groupId, permissions}: MinutesListCli
   /** `witness/pending`: the records awaiting *this* user's vote — the server does the matching. */
   const [pending, setPending] = useState<MeetingMinutes[]>([]);
   const [onlyPending, setOnlyPending] = useState(false);
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [loadingMore, setLoadingMore] = useState(false);
+  /** A failed page stops the auto-loading, otherwise it would retry forever. */
+  const [loadFailed, setLoadFailed] = useState(false);
+  const generation = useRef(0);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
+  const fetchPage = useCallback(
+    async (pageNumber: number) => {
       const {data} = await listMinutes({
         group_id: groupId,
-        page_number: 1,
-        load_number: 20,
+        page_number: pageNumber,
+        load_number: PAGE_SIZE,
         status: statusFilter === ALL ? undefined : statusFilter,
         tag: tagFilter === ALL ? undefined : tagFilter,
         archived: ARCHIVED_PARAM[archivedView]
       });
-      const payload = data as MinutesListResponse;
+      return data as MinutesListResponse;
+    },
+    [groupId, statusFilter, archivedView, tagFilter]
+  );
+
+  const load = useCallback(async () => {
+    generation.current += 1;
+    setLoading(true);
+    setLoadFailed(false);
+    try {
+      const payload = await fetchPage(1);
       setMinutes(payload.minutes ?? []);
+      setPage(1);
+      setTotalPages(Math.max(1, payload.total_pages ?? 1));
     } catch (error) {
       toast.error(translateMinutesApiError(t, error, 'errors.default'));
     } finally {
       setLoading(false);
     }
-  }, [groupId, statusFilter, archivedView, tagFilter, t]);
+  }, [fetchPage, t]);
+
+  const loadMore = useCallback(async () => {
+    const current = generation.current;
+    setLoadingMore(true);
+    try {
+      const payload = await fetchPage(page + 1);
+      if (current !== generation.current) return; // the filters changed meanwhile
+      setMinutes((existing) => {
+        const known = new Set(existing.map((item) => item.id));
+        return [...existing, ...(payload.minutes ?? []).filter((item) => !known.has(item.id))];
+      });
+      setPage(page + 1);
+      setTotalPages(Math.max(1, payload.total_pages ?? totalPages));
+    } catch (error) {
+      if (current !== generation.current) return;
+      setLoadFailed(true);
+      toast.error(translateMinutesApiError(t, error, 'errors.default'));
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [fetchPage, page, totalPages, t]);
+
+  const query = search.trim();
+  const searching = query.length > 0;
+  const hasMore = page < totalPages;
+  const capped = page >= MAX_SEARCH_PAGES;
+
+  // The list is paged (20 per page): a search over only the loaded page would silently miss records, so
+  // while a query is active the remaining pages are fetched one after another.
+  useEffect(() => {
+    if (searching && !onlyPending && hasMore && !loading && !loadingMore && !loadFailed && !capped) void loadMore();
+  }, [searching, onlyPending, hasMore, loading, loadingMore, loadFailed, capped, loadMore]);
 
   useEffect(() => {
     void load();
@@ -104,7 +159,15 @@ export default function MinutesListClient({groupId, permissions}: MinutesListCli
     () => [...tags].sort((a, b) => a.name.localeCompare(b.name, locale, {sensitivity: 'base'})),
     [tags, locale]
   );
-  const visible = onlyPending ? pending : minutes;
+  // The list answer carries no agenda text — searching the content would need a backend search parameter.
+  const visible = useMemo(
+    () =>
+      (onlyPending ? pending : minutes).filter((item) =>
+        matchesSearch([item.subject, item.location, (item.tags ?? []).join(' ')], query)
+      ),
+    [onlyPending, pending, minutes, query]
+  );
+  const stillSearching = searching && !onlyPending && hasMore && !capped && !loadFailed;
   const filtered = statusFilter !== ALL || tagFilter !== ALL || archivedView !== 'active';
 
   return (
@@ -196,6 +259,27 @@ export default function MinutesListClient({groupId, permissions}: MinutesListCli
             {t('list.filter_awaiting_me', {count: pending.length})}
           </Button>
         )}
+        <div className="relative w-full sm:ml-auto sm:w-72">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-tertiary)]" />
+          <Input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder={t('list.search_placeholder')}
+            aria-label={t('list.search_placeholder')}
+            className="pl-8 pr-8"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              aria-label={t('list.search_clear')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
       </div>
 
       {loading && !onlyPending ? (
@@ -204,15 +288,39 @@ export default function MinutesListClient({groupId, permissions}: MinutesListCli
           <Skeleton className="h-16 w-full" />
           <Skeleton className="h-16 w-full" />
         </div>
-      ) : visible.length === 0 ? (
-        <p className="text-sm text-[var(--text-secondary)]">
-          {onlyPending ? t('list.awaiting_empty') : filtered ? t('list.empty_filtered') : t('list.empty')}
+      ) : visible.length === 0 && !stillSearching ? (
+        <p className="text-sm text-[var(--text-secondary)]" role="status">
+          {searching
+            ? t('list.no_results', {query})
+            : onlyPending
+              ? t('list.awaiting_empty')
+              : filtered
+                ? t('list.empty_filtered')
+                : t('list.empty')}
         </p>
       ) : (
         <div className="space-y-2">
+          {searching && !onlyPending && (
+            <p className="text-xs text-[var(--text-tertiary)]" role="status">
+              {stillSearching
+                ? t('list.search_loading', {count: minutes.length})
+                : capped && hasMore
+                  ? t('list.search_capped', {count: minutes.length})
+                  : loadFailed && hasMore
+                    ? t('list.search_partial', {count: minutes.length})
+                    : t('list.search_count', {count: visible.length})}
+            </p>
+          )}
           {visible.map((item) => (
             <MinutesCard key={item.id} groupId={groupId} minutes={item} awaitingMyVote={pendingIds.has(item.id)} />
           ))}
+          {!searching && !onlyPending && hasMore && (
+            <div className="flex justify-center pt-2">
+              <Button variant="secondary" loading={loadingMore} onClick={() => void loadMore()}>
+                {t('list.load_more')}
+              </Button>
+            </div>
+          )}
         </div>
       )}
     </section>

@@ -176,4 +176,20 @@ export interface CalendarCopy {
   kindLabels: Record<EventKind, string>;
   repeatFrequencyLabels: Record<RepeatFrequency, string>;
   emptyValue: string;
+  print: {
+    button: string;
+    title: string;
+    documentTitle: string;
+    view: string;
+    date: string;
+    landscape: string;
+    portrait: string;
+    legend: string;
+    print: string;
+    noEvents: string;
+    continued: string;
+    pickOne: string;
+    hint: string;
+    error: string;
+  };
 }

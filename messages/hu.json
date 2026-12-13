@@ -675,6 +675,18 @@
         "unknown_option": "A kiválasztott opció már nem létezik. Töltsd újra az oldalt."
       }
     },
+    "chart": {
+      "title": "Diagram",
+      "type": "Diagram típusa",
+      "pie": "Kördiagram",
+      "bar": "Oszlopdiagram",
+      "legend": "Jelmagyarázat",
+      "export_png": "PNG",
+      "export_pdf": "PDF",
+      "export_error": "Az exportálás nem sikerült.",
+      "no_votes": "Még nincs szavazat",
+      "percent_note": "A százalék a résztvevők arányát mutatja, ezért többes választásnál az összeg meghaladhatja a 100%-ot."
+    },
     "results": {
       "title": "Eredmény",
       "voters": "{count} résztvevő",

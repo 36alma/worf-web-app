@@ -675,6 +675,18 @@
         "unknown_option": "The selected option no longer exists. Reload the page."
       }
     },
+    "chart": {
+      "title": "Chart",
+      "type": "Chart type",
+      "pie": "Pie chart",
+      "bar": "Bar chart",
+      "legend": "Legend",
+      "export_png": "PNG",
+      "export_pdf": "PDF",
+      "export_error": "The export failed.",
+      "no_votes": "No votes yet",
+      "percent_note": "Percentages are shares of the participants, so with multiple choice they can add up to more than 100%."
+    },
     "results": {
       "title": "Results",
       "voters": "{count, plural, one {# participant} other {# participants}}",

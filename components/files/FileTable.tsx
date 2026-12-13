@@ -131,7 +131,7 @@ export default function FileTable({
         />
       )}
       rowWrapper={(row, tr) => (
-        <FileTableRow row={row} tr={tr} getActionItems={getActionItems} onLongPress={() => setLongPressId(row.id)} />
+        <FileTableRow row={row} tr={tr} selected={selectedIds.has(row.id)} getActionItems={getActionItems} onLongPress={() => setLongPressId(row.id)} />
       )}
     />
   );
@@ -140,11 +140,13 @@ export default function FileTable({
 function FileTableRow({
   row,
   tr,
+  selected,
   getActionItems,
   onLongPress,
 }: {
   row: FsEntry;
   tr: ReactElement<Record<string, unknown>>;
+  selected: boolean;
   getActionItems: (entry: FsEntry) => ActionMenuItem[];
   onLongPress: () => void;
 }) {
@@ -156,6 +158,8 @@ function FileTableRow({
 
   const draggableTr = cloneElement(tr, {
     ...longPress,
+    'data-entry-id': row.id,
+    'data-selected': selected || undefined,
     ...draggable.listeners,
     ...draggable.attributes,
     ref: (node: HTMLTableRowElement | null) => {
@@ -164,6 +168,7 @@ function FileTableRow({
     },
     className: clsx(
       trProps.className,
+      selected && 'bg-[var(--bg-active)]',
       draggable.isDragging && 'opacity-40',
       droppable.isOver && row.kind === 'folder' && 'bg-[var(--bg-active)] ring-2 ring-inset ring-[var(--accent)]'
     ),

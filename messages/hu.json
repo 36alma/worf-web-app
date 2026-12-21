@@ -1061,7 +1061,8 @@
         "prev": "Előző",
         "next": "Következő",
         "range": "{from}–{to} / {total}"
-      }
+      },
+      "groups": "Csoportok"
     },
     "bulk": {
       "selectedCount": "{count} kijelölve",
@@ -1095,7 +1096,39 @@
       "groupEmptyText": "Nincs csillagozott elem ebben a csoportban."
     },
     "sharedWithMe": {
-      "emptyText": "Senki nem osztott meg veled fájlt vagy mappát."
+      "emptyText": "Senki nem osztott meg veled fájlt vagy mappát.",
+      "filters": {
+        "search": "Keresés név szerint",
+        "source": "Forrás",
+        "allSources": "Minden forrás",
+        "group": "Csoport",
+        "allGroups": "Minden csoport",
+        "sharedBy": "Megosztotta",
+        "anyone": "Bárki",
+        "type": "Típus",
+        "allTypes": "Minden típus",
+        "images": "Képek",
+        "pdf": "PDF",
+        "text": "Szöveg",
+        "sortShared": "Megosztás ideje",
+        "sortName": "Név",
+        "sortSize": "Méret",
+        "asc": "Növekvő",
+        "desc": "Csökkenő",
+        "clear": "Szűrők törlése",
+        "from": "Megosztva ettől",
+        "to": "Megosztva eddig",
+        "noResults": "Nincs a szűrésnek megfelelő fájl."
+      },
+      "sourceType": {
+        "user": "Közvetlenül megosztva",
+        "group": "Csoportnak megosztva",
+        "group_scope": "Csoport fájlja"
+      },
+      "sourceBy": "{who} · {when}",
+      "sourceExpires": "lejár: {date}",
+      "groupTitle": "Megosztva a csoporttal",
+      "groupEmptyText": "Ezzel a csoporttal még nem osztottak meg fájlt."
     },
     "newMenu": {
       "trigger": "Új",

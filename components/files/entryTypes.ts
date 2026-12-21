@@ -43,4 +43,9 @@ export interface EntryListProps {
    * this at the default.
    */
   starrable?: boolean;
+  /**
+   * Group names per file id. When provided, FileTable shows a "Groups" column
+   * (global/private view); an id missing from the map is still loading.
+   */
+  groupsByFileId?: Record<string, string[]>;
 }

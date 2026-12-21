@@ -1061,7 +1061,8 @@
         "prev": "Previous",
         "next": "Next",
         "range": "{from}–{to} of {total}"
-      }
+      },
+      "groups": "Groups"
     },
     "bulk": {
       "selectedCount": "{count} selected",
@@ -1095,7 +1096,39 @@
       "groupEmptyText": "No starred items in this group."
     },
     "sharedWithMe": {
-      "emptyText": "No one has shared any files or folders with you yet."
+      "emptyText": "No one has shared any files or folders with you yet.",
+      "filters": {
+        "search": "Search by name",
+        "source": "Source",
+        "allSources": "All sources",
+        "group": "Group",
+        "allGroups": "All groups",
+        "sharedBy": "Shared by",
+        "anyone": "Anyone",
+        "type": "Type",
+        "allTypes": "All types",
+        "images": "Images",
+        "pdf": "PDF",
+        "text": "Text",
+        "sortShared": "Date shared",
+        "sortName": "Name",
+        "sortSize": "Size",
+        "asc": "Ascending",
+        "desc": "Descending",
+        "clear": "Clear filters",
+        "from": "Shared from",
+        "to": "Shared until",
+        "noResults": "No files match the filters."
+      },
+      "sourceType": {
+        "user": "Shared directly",
+        "group": "Shared to a group",
+        "group_scope": "Group file"
+      },
+      "sourceBy": "{who} · {when}",
+      "sourceExpires": "expires: {date}",
+      "groupTitle": "Shared with the group",
+      "groupEmptyText": "No files have been shared with this group yet."
     },
     "newMenu": {
       "trigger": "New",

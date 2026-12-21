@@ -24,6 +24,7 @@ export default function FileTable({
   getActionItems,
   selectable = true,
   starrable = true,
+  groupsByFileId,
 }: EntryListProps) {
   const t = useTranslations('files');
   const [longPressId, setLongPressId] = useState<string | null>(null);
@@ -82,6 +83,19 @@ export default function FileTable({
       className: 'whitespace-nowrap',
       render:(_value, row) => (row.kind === 'folder' ? '-' : formatFileSize(row.size_bytes)),
     },
+    ...(groupsByFileId ? [{
+      key: 'groups',
+      label: t('table.groups'),
+      className: 'max-w-[16rem]',
+      render: (_value: unknown, row: FsEntry) => {
+        if (row.kind === 'folder') return '-';
+        const names = groupsByFileId[row.id];
+        if (!names) return <span className="inline-block h-3 w-16 animate-pulse rounded bg-[var(--bg-elevated)]" />;
+        return names.length === 0
+          ? <span className="text-[var(--text-tertiary)]">-</span>
+          : <span className="block truncate" title={names.join(', ')}>{names.join(', ')}</span>;
+      },
+    }] : []),
     {
       key: 'date',
       label: t('table.uploadedAt'),

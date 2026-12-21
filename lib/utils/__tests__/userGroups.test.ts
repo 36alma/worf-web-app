@@ -16,6 +16,13 @@ describe('parseUserGroups', () => {
     expect(parseUserGroups({groups: [{group_id: 'g3%3D'}]})).toEqual([{id: 'g3=', name: 'g3='}]);
   });
 
+  it('keeps the description when the answer has one, also an empty one', () => {
+    expect(parseUserGroups([{id: 'g4', name: 'A', description: 'Leírás'}, {id: 'g5', name: 'B', group_description: ''}])).toEqual([
+      {id: 'g4', name: 'A', description: 'Leírás'},
+      {id: 'g5', name: 'B', description: ''}
+    ]);
+  });
+
   it('skips rows without an id and survives an empty payload', () => {
     expect(parseUserGroups({groups: [{group_name: 'x'}, null]})).toEqual([]);
     expect(parseUserGroups(undefined)).toEqual([]);

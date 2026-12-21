@@ -10,6 +10,8 @@ import Modal from '@/components/ui/Modal';
 import {
   listGroupShares, shareWithGroup, revokeGroupShare,
   listUserShares, shareWithUser, revokeUserShare,
+  getShareGroupTargets, getShareUserTargets,
+  type ShareTargetGroup, type ShareTargetUser,
 } from '@/lib/api/files';
 import {
   listFolderGroupShares, shareFolderWithGroup, revokeFolderGroupShare,
@@ -39,6 +41,9 @@ export default function ShareModal({ open, kind, entityId, isOwner, onClose }: S
   const [groupShares, setGroupShares] = useState<Array<{ group_id: string; group_name: string }>>([]);
   const [userShares, setUserShares] = useState<Array<{ user_id: string; user_name: string; can_view: boolean; can_download: boolean; can_upload?: boolean; can_edit: boolean; can_delete: boolean; can_share: boolean }>>([]);
   const [userGroups, setUserGroups] = useState<Array<{ id: string; name: string }>>([]);
+  // File-only: server-computed share targets. Stays undefined (→ legacy pickers) if the endpoints are unavailable.
+  const [groupTargets, setGroupTargets] = useState<ShareTargetGroup[] | undefined>();
+  const [userTargets, setUserTargets] = useState<ShareTargetUser[] | undefined>();
   const [isLoadingShares, setIsLoadingShares] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
   const [revokingGroupId, setRevokingGroupId] = useState<string | null>(null);
@@ -50,6 +55,11 @@ export default function ShareModal({ open, kind, entityId, isOwner, onClose }: S
     if (!open) return;
     setIsLoadingShares(true);
     try {
+      if (kind === 'file') {
+        const [gt, ut] = await Promise.allSettled([getShareGroupTargets(entityId), getShareUserTargets(entityId)]);
+        setGroupTargets(gt.status === 'fulfilled' ? gt.value.data.groups : undefined);
+        setUserTargets(ut.status === 'fulfilled' ? ut.value.data.users : undefined);
+      }
       const [groupResponse, userResponse, groupsResponse] = await Promise.all([
         kind === 'file' ? listGroupShares(entityId) : listFolderGroupShares(entityId),
         kind === 'file' ? listUserShares(entityId) : listFolderUserShares(entityId),
@@ -78,10 +88,10 @@ export default function ShareModal({ open, kind, entityId, isOwner, onClose }: S
     ? { can_view: true, can_download: true, can_upload: true, can_edit: true, can_delete: true, can_share: true }
     : { can_view: true, can_download: true };
 
-  const handleShareGroup = async (groupId: string, canUpload: boolean) => {
+  const handleShareGroup = async (groupId: string, canUpload: boolean, flags?: ShareFlagSet) => {
     setIsSharing(true);
     try {
-      if (kind === 'file') await shareWithGroup(entityId, groupId);
+      if (kind === 'file') await shareWithGroup(entityId, groupId, flags);
       else await shareFolderWithGroup(entityId, groupId, { can_upload: canUpload });
       toast.success(kind === 'file' ? t('toasts.shareSuccess') : tf('toasts.shareSuccess'));
       await loadShares();
@@ -101,6 +111,8 @@ export default function ShareModal({ open, kind, entityId, isOwner, onClose }: S
       await loadShares();
     } catch (error) {
       toast.error(translateError(error));
+      // The share may already be gone (404) or the list stale: resync instead of leaving a dead row.
+      await loadShares();
     } finally {
       setRevokingGroupId(null);
     }
@@ -129,6 +141,8 @@ export default function ShareModal({ open, kind, entityId, isOwner, onClose }: S
       await loadShares();
     } catch (error) {
       toast.error(translateError(error));
+      // The share may already be gone (404) or the list stale: resync instead of leaving a dead row.
+      await loadShares();
     } finally {
       setRevokingUserId(null);
     }
@@ -162,6 +176,7 @@ export default function ShareModal({ open, kind, entityId, isOwner, onClose }: S
             isLoading={isLoadingShares}
             myFlags={myFlags}
             showCanUpload={kind === 'folder'}
+            targets={userTargets}
             isSharing={isSharing}
             revokingUserId={revokingUserId}
             onShare={handleShareUser}
@@ -176,6 +191,7 @@ export default function ShareModal({ open, kind, entityId, isOwner, onClose }: S
             isLoading={isLoadingShares}
             showCanUpload={kind === 'folder'}
             myFlags={myFlags}
+            targets={groupTargets}
             isSharing={isSharing}
             revokingGroupId={revokingGroupId}
             onShare={handleShareGroup}

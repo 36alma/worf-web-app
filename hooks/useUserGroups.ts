@@ -5,13 +5,36 @@ import {getUserGroups} from '@/lib/api/groups';
 import {parseUserGroups, type UserGroupSummary} from '@/lib/utils/userGroups';
 
 const TTL_MS = 5 * 60 * 1000;
+const NO_GROUPS: UserGroupSummary[] = [];
 let cache: {at: number; groups: UserGroupSummary[]} | null = null;
 /** Widgets mounting together all ask at once; they share the one request instead of each sending their own. */
 let inflight: Promise<UserGroupSummary[]> | null = null;
 
+/** The sidebar keeps its own, longer-lived copy of the answer here. */
+export const GROUPS_CACHE_KEY = 'worf_user_groups_cache';
+const GROUPS_CHANGED = 'worf:groups-changed';
+
+/** To be called when a group has been created, renamed or deleted: the lists of groups on the screen load again. */
+export function notifyGroupsChanged() {
+  cache = null;
+  localStorage.removeItem(GROUPS_CACHE_KEY);
+  window.dispatchEvent(new Event(GROUPS_CHANGED));
+}
+
+/** Calls `reload` after `notifyGroupsChanged`. */
+export function useGroupsChanged(reload: () => void) {
+  useEffect(() => {
+    window.addEventListener(GROUPS_CHANGED, reload);
+    return () => window.removeEventListener(GROUPS_CHANGED, reload);
+  }, [reload]);
+}
+
 const freshGroups = () => (cache && Date.now() - cache.at < TTL_MS ? cache.groups : null);
 
-function loadGroups(): Promise<UserGroupSummary[]> {
+/** The groups of the signed-in user, from the cache while it is fresh. */
+export function loadUserGroups(): Promise<UserGroupSummary[]> {
+  const fresh = freshGroups();
+  if (fresh) return Promise.resolve(fresh);
   inflight ??= getUserGroups()
     .then(({data}) => {
       const groups = parseUserGroups(data);
@@ -32,31 +55,22 @@ export interface UseUserGroupsResult {
 
 /** The groups the signed-in user belongs to (`id` in its raw form + `name`), fetched once and cached for a few minutes. */
 export function useUserGroups(enabled = true): UseUserGroupsResult {
-  const [groups, setGroups] = useState<UserGroupSummary[]>(freshGroups() ?? []);
-  const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [answer, setAnswer] = useState<{groups: UserGroupSummary[]; failed: boolean} | null>(() => {
+    const groups = freshGroups();
+    return groups && {groups, failed: false};
+  });
 
   useEffect(() => {
-    if (!enabled) return;
-    const cached = freshGroups();
-    if (cached) {
-      setGroups(cached);
-      return;
-    }
+    if (!enabled || answer) return;
     let mounted = true;
-    setLoading(true);
-    loadGroups()
-      .then((list) => {
-        if (!mounted) return;
-        setGroups(list);
-        setFailed(false);
-      })
-      .catch(() => mounted && setFailed(true))
-      .finally(() => mounted && setLoading(false));
+    loadUserGroups()
+      .then((groups) => ({groups, failed: false}))
+      .catch(() => ({groups: NO_GROUPS, failed: true}))
+      .then((next) => mounted && setAnswer(next));
     return () => {
       mounted = false;
     };
-  }, [enabled]);
+  }, [enabled, answer]);
 
-  return {groups, loading, failed};
+  return {groups: answer?.groups ?? NO_GROUPS, loading: enabled && !answer, failed: answer?.failed ?? false};
 }

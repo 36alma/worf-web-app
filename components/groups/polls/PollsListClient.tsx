@@ -1,20 +1,22 @@
 'use client';
 
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useLocale, useTranslations} from 'next-intl';
 import {useRouter} from 'next/navigation';
-import {Plus, Vote} from 'lucide-react';
+import {Plus, Search, Vote, X} from 'lucide-react';
 import toast from 'react-hot-toast';
 
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
 import Skeleton from '@/components/ui/Skeleton';
+import {Input} from '@/components/ui/Input';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
 import PollCard from './PollCard';
 import PollFormModal from './PollFormModal';
 import {listPolls} from '@/lib/api/polls';
 import {translatePollApiError, translatePollStatus} from '@/lib/i18n/polls';
 import {normalizePollList} from '@/lib/polls/model';
+import {matchesSearch} from '@/lib/utils/search';
 import {POLL_STATUSES, type PollStatus, type PollSummary} from '@/lib/polls/types';
 
 export interface PollsListClientProps {
@@ -24,6 +26,8 @@ export interface PollsListClientProps {
 
 const ALL = 'ALL';
 const PAGE_SIZE = 50;
+/** While searching, the remaining pages are loaded automatically — up to this many polls. */
+const MAX_SEARCH_POLLS = 1000;
 
 export default function PollsListClient({groupId, permissions}: PollsListClientProps) {
   const t = useTranslations('polls');
@@ -35,6 +39,10 @@ export default function PollsListClient({groupId, permissions}: PollsListClientP
   const [hasMore, setHasMore] = useState(false);
   const [statusFilter, setStatusFilter] = useState<PollStatus | typeof ALL>(ALL);
   const [createOpen, setCreateOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  /** A failed page stops the auto-loading, otherwise it would retry forever. */
+  const [loadFailed, setLoadFailed] = useState(false);
+  const generation = useRef(0);
 
   const fetchPage = useCallback(
     async (offset: number) => {
@@ -51,7 +59,9 @@ export default function PollsListClient({groupId, permissions}: PollsListClientP
 
   useEffect(() => {
     let mounted = true;
+    generation.current += 1;
     setLoading(true);
+    setLoadFailed(false);
     fetchPage(0)
       .then((page) => {
         if (!mounted) return;
@@ -65,18 +75,36 @@ export default function PollsListClient({groupId, permissions}: PollsListClientP
     };
   }, [fetchPage, t]);
 
-  const loadMore = async () => {
+  const loadMore = useCallback(async () => {
+    const current = generation.current;
     setLoadingMore(true);
     try {
       const page = await fetchPage(polls.length);
-      setPolls((current) => [...current, ...page]);
+      if (current !== generation.current) return; // the filter changed meanwhile
+      setPolls((existing) => [...existing, ...page]);
       setHasMore(page.length === PAGE_SIZE);
     } catch (error) {
+      if (current !== generation.current) return;
+      setLoadFailed(true);
       toast.error(translatePollApiError(t, error));
     } finally {
       setLoadingMore(false);
     }
-  };
+  }, [fetchPage, polls.length, t]);
+
+  const query = search.trim();
+  const searching = query.length > 0;
+  const capped = polls.length >= MAX_SEARCH_POLLS;
+
+  // The list is paged (50 per page, no total): a search over only the loaded page would silently miss
+  // polls, so while a query is active the remaining pages are fetched one after another.
+  useEffect(() => {
+    if (searching && hasMore && !loading && !loadingMore && !loadFailed && !capped) void loadMore();
+  }, [searching, hasMore, loading, loadingMore, loadFailed, capped, loadMore]);
+
+  // Only the question is in the list answer — the option texts would need a backend search parameter.
+  const visible = useMemo(() => polls.filter((poll) => matchesSearch([poll.question], query)), [polls, query]);
+  const stillSearching = searching && hasMore && !capped && !loadFailed;
 
   const openPoll = (pollId: string) => {
     setCreateOpen(false);
@@ -109,6 +137,27 @@ export default function PollsListClient({groupId, permissions}: PollsListClientP
             ))}
           </SelectContent>
         </Select>
+        <div className="relative w-full sm:ml-auto sm:w-72">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-tertiary)]" />
+          <Input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder={t('list.search_placeholder')}
+            aria-label={t('list.search_placeholder')}
+            className="pl-8 pr-8"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              aria-label={t('list.search_clear')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
       </div>
 
       {loading ? (
@@ -123,10 +172,26 @@ export default function PollsListClient({groupId, permissions}: PollsListClientP
         </EmptyState>
       ) : (
         <div className="space-y-2">
-          {polls.map((poll) => (
+          {searching && (
+            <p className="text-xs text-[var(--text-tertiary)]" role="status">
+              {stillSearching
+                ? t('list.search_loading', {count: polls.length})
+                : capped && hasMore
+                  ? t('list.search_capped', {count: polls.length})
+                  : loadFailed && hasMore
+                    ? t('list.search_partial', {count: polls.length})
+                    : t('list.search_count', {count: visible.length})}
+            </p>
+          )}
+          {searching && visible.length === 0 && !stillSearching && (
+            <EmptyState compact={false} icon={<Search className="h-6 w-6" />}>
+              {t('list.no_results', {query})}
+            </EmptyState>
+          )}
+          {visible.map((poll) => (
             <PollCard key={poll.id} groupId={groupId} poll={poll} />
           ))}
-          {hasMore && (
+          {hasMore && !searching && (
             <div className="flex justify-center pt-2">
               <Button variant="secondary" loading={loadingMore} onClick={() => void loadMore()}>
                 {t('list.load_more')}

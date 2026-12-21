@@ -15,7 +15,7 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core';
 import { File, Folder, FolderPlus, FolderUp, FileUp, Plus, Star } from 'lucide-react';
-import { LayoutGrid, List, ListChecks, RefreshCw, Search, X } from 'lucide-react';
+import { LayoutGrid, List, ListChecks, RefreshCw, Search, X, Users } from 'lucide-react';
 import { listFiles, getStorageUsage, requestDownload, buildDownloadUrl, deleteFile, renameFile, starFile, unstarFile, moveFile, type FileListItem } from '@/lib/api/files';
 import { listFolder, createFolder, deleteFolder, renameFolder, starFolder, unstarFolder, moveFolder } from '@/lib/api/folders';
 import { translateFileApiError } from '@/lib/i18n/files';
@@ -33,6 +33,7 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { Input } from '@/components/ui/Input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/Tabs';
 import FileTable from '@/components/files/FileTable';
+import { useFileGroupNames } from '@/components/files/useFileGroupNames';
 import FileGrid from '@/components/files/FileGrid';
 import BulkActionBar from '@/components/files/BulkActionBar';
 import UploadDialog, { validateAndEnqueueFiles } from '@/components/files/UploadDialog';
@@ -47,6 +48,8 @@ import ShareModal from '@/components/files/ShareModal';
 import BulkShareDialog from '@/components/files/BulkShareDialog';
 import MoveToFolderDialog from '@/components/files/MoveToFolderDialog';
 import { buildEntryActions, isPreviewable } from '@/components/files/entryActions';
+import { selectionAfterClick, type ShortcutAction } from '@/components/files/selection';
+import { useFilesShortcuts } from '@/components/files/useFilesShortcuts';
 import { getEntryName, toFileEntries, toFolderEntries, type FileEntry, type FsEntry } from '@/components/files/entryTypes';
 
 type CategoryFilter = FileCategory | 'all';
@@ -108,6 +111,8 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const [uploadPreview, setUploadPreview] = useState<{ pending: PendingUpload[]; summary: PendingUploadSummary; freeBytes: number | null } | null>(null);
   const dragDepth = useRef(0);
+  /** Where Shift+click ranges start: the entry last selected without Shift. */
+  const selectionAnchor = useRef<string | null>(null);
 
   const dndSensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -143,6 +148,9 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
   );
 
   const entries = useMemo<FsEntry[]>(() => [...toFolderEntries(subfolders), ...toFileEntries(files)], [subfolders, files]);
+  // Global (private) view only: which groups each of my files is shared with. Group view is already scoped to one group.
+  const ownFileIds = useMemo(() => files.filter((file) => file.is_owner).map((file) => file.id), [files]);
+  const groupsByFileId = useFileGroupNames(ownFileIds, mode === 'private');
   const fileEntries = useMemo(() => toFileEntries(files), [files]);
 
   const handleOpenFolder = (id: string) => {
@@ -409,6 +417,64 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  const handleToggleSelect = (entry: FsEntry) => {
+    selectionAnchor.current = entry.id;
+    setSelectedIds((current) => toggleSet(current, entry.id));
+  };
+
+  // Ctrl/Cmd+click toggles one entry, Shift+click selects a range — instead of opening it.
+  const handleModifierClickCapture = (event: React.MouseEvent<HTMLElement>) => {
+    if (!event.shiftKey && !event.ctrlKey && !event.metaKey) return;
+    const row = (event.target as HTMLElement).closest<HTMLElement>('[data-entry-id]');
+    const targetId = row?.dataset.entryId;
+    if (!targetId) return;
+    event.preventDefault();
+    event.stopPropagation();
+    window.getSelection()?.removeAllRanges();
+    const orderedIds = filteredEntries.map((entry) => entry.id);
+    setSelectedIds((current) =>
+      selectionAfterClick({
+        current,
+        orderedIds,
+        anchorId: selectionAnchor.current,
+        targetId,
+        shift: event.shiftKey,
+        toggle: event.ctrlKey || event.metaKey,
+      })
+    );
+    if (!event.shiftKey) selectionAnchor.current = targetId;
+  };
+
+  // Keyboard shortcuts only trigger actions that already exist (bulk/single delete, rename, open),
+  // and only when the action is allowed for every affected entry — same rule as the menus.
+  const handleShortcut = (action: ShortcutAction) => {
+    const scopeOf = (entry: FsEntry) => (entry.kind === 'file' ? 'file' : 'folder');
+    if (action === 'selectAll') {
+      setSelectedIds(new Set(filteredEntries.map((entry) => entry.id)));
+      return;
+    }
+    if (action === 'clear') {
+      setSelectedIds(new Set());
+      return;
+    }
+    if (action === 'delete') {
+      if (selectedEntries.length === 0 || selectedEntries.some((entry) => isForbidden(scopeOf(entry), 'delete', entry.id))) return;
+      if (selectedEntries.length === 1) setDeleteTarget(selectedEntries[0]);
+      else setIsBulkDeleteConfirmOpen(true);
+      return;
+    }
+    const [only] = selectedEntries;
+    if (selectedEntries.length !== 1 || !only) return;
+    if (action === 'rename') {
+      if (!isForbidden(scopeOf(only), 'edit', only.id)) setRenameTarget(only);
+    } else if (action === 'open') {
+      if (only.kind === 'folder') handleOpenFolder(only.id);
+      else handleOpenFile(only.id);
+    }
+  };
+
+  useFilesShortcuts({ entryCount: filteredEntries.length, selectedCount: selectedEntries.length, onAction: handleShortcut });
+
   const handleCreateFolder = async (name: string) => {
     try {
       await createFolder({ name, scope: mode, group_id: mode === 'group' ? groupId : undefined, parent_folder_id: folderId });
@@ -463,6 +529,12 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
           <FilesBreadcrumb folderId={folderId} basePath={basePath} />
         </div>
         <div className="flex items-center gap-2">
+          {mode === 'group' && (
+            <Button type="button" variant="secondary" onClick={() => router.push(`/${locale}${basePath}/shared`)}>
+              <Users size={16} strokeWidth={1.75} className="mr-1.5" />
+              {t('sharedWithMe.groupTitle')}
+            </Button>
+          )}
           {mode === 'group' && (
             <Button type="button" variant="secondary" onClick={() => router.push(`/${locale}${basePath}/starred`)}>
               <Star size={16} strokeWidth={1.75} className="mr-1.5" />
@@ -552,7 +624,7 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
           their own context menus, which preventDefault so this one stays closed. */}
       <ContextMenu>
         <ContextMenuTrigger asChild disabled={isCoarsePointer}>
-          <div className="min-h-[50vh] space-y-4">
+          <div className="min-h-[50vh] space-y-4" onClickCapture={handleModifierClickCapture}>
             {isLoading && entries.length === 0 ? (
               <div className="space-y-2">
                 <div className="h-10 w-full animate-pulse rounded-lg bg-[var(--bg-elevated)]" />
@@ -563,7 +635,7 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
               <FileGrid
                 entries={filteredEntries}
                 selectedIds={selectedIds}
-                onToggleSelect={(entry) => setSelectedIds((current) => toggleSet(current, entry.id))}
+                onToggleSelect={handleToggleSelect}
                 onOpenFile={handleOpenFile}
                 onOpenFolder={handleOpenFolder}
                 onToggleStar={handleToggleStar}
@@ -571,9 +643,10 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
               />
             ) : (
               <FileTable
+                groupsByFileId={mode === 'private' ? groupsByFileId : undefined}
                 entries={filteredEntries}
                 selectedIds={selectedIds}
-                onToggleSelect={(entry) => setSelectedIds((current) => toggleSet(current, entry.id))}
+                onToggleSelect={handleToggleSelect}
                 onOpenFile={handleOpenFile}
                 onOpenFolder={handleOpenFolder}
                 onToggleStar={handleToggleStar}

@@ -10,6 +10,8 @@
   },
   "nav": {
     "workspace": "Workspace",
+    "exit_group": "Leave group view",
+    "poll_pending": "Waiting for your vote",
     "navigation": "Navigation",
     "dashboard": "Dashboard",
     "groups": "Groups",
@@ -59,9 +61,11 @@
     "passwords_do_not_match": "Passwords do not match",
     "brand_title": "WORF",
     "subtitle": "Team management and workflows",
-    "redirect_info": "You will be redirected to sign in",
-    "secure_connection": "Secure, encrypted connection",
-    "footer_copyright": "© 2025 WORF",
+    "redirect_info": "One click and you are in.",
+    "feature_tasks": "Tasks and deadlines in one place",
+    "feature_minutes": "Minutes, polls and calendar",
+    "feature_files": "Shared files and posts for your team",
+    "footer_copyright": "© {year} WORF",
     "footer_terms": "Terms",
     "footer_privacy": "Privacy",
     "error_title": "Sign-in failed",
@@ -223,7 +227,15 @@
       "filter_tag_all": "All tags",
       "archived_badge": "Archived",
       "trash": "Trash",
-      "empty_filtered": "No minutes match the filter."
+      "empty_filtered": "No minutes match the filter.",
+      "search_placeholder": "Search…",
+      "search_clear": "Clear search",
+      "search_loading": "Searching… {count} items loaded so far, the remaining pages are being loaded.",
+      "search_count": "{count, plural, one {# match} other {# matches}}",
+      "search_capped": "The search covers the first {count} items – narrow the list with the filters to reach the rest.",
+      "search_partial": "Loading failed, the search only covers the {count} items already loaded.",
+      "no_results": "Nothing found for “{query}”.",
+      "load_more": "Load more"
     },
     "status_enum": {
       "DRAFT": "Draft",
@@ -565,6 +577,13 @@
       "filter_status_all": "All",
       "empty": "This group has no polls yet.",
       "empty_filtered": "No poll matches the filter.",
+      "search_placeholder": "Search…",
+      "search_clear": "Clear search",
+      "search_loading": "Searching… {count} items loaded so far, the remaining pages are being loaded.",
+      "search_count": "{count, plural, one {# match} other {# matches}}",
+      "search_capped": "The search covers the first {count} items – narrow the list with the filters to reach the rest.",
+      "search_partial": "Loading failed, the search only covers the {count} items already loaded.",
+      "no_results": "Nothing found for “{query}”.",
       "load_more": "Load more",
       "option_count": "{count, plural, one {# option} other {# options}}",
       "anonymous": "Anonymous",
@@ -670,6 +689,18 @@
         "duplicate": "Each option can only be chosen once.",
         "unknown_option": "The selected option no longer exists. Reload the page."
       }
+    },
+    "chart": {
+      "title": "Chart",
+      "type": "Chart type",
+      "pie": "Pie chart",
+      "bar": "Bar chart",
+      "legend": "Legend",
+      "export_png": "PNG",
+      "export_pdf": "PDF",
+      "export_error": "The export failed.",
+      "no_votes": "No votes yet",
+      "percent_note": "Percentages are shares of the participants, so with multiple choice they can add up to more than 100%."
     },
     "results": {
       "title": "Results",
@@ -1030,7 +1061,8 @@
         "prev": "Previous",
         "next": "Next",
         "range": "{from}–{to} of {total}"
-      }
+      },
+      "groups": "Groups"
     },
     "bulk": {
       "selectedCount": "{count} selected",
@@ -1064,7 +1096,39 @@
       "groupEmptyText": "No starred items in this group."
     },
     "sharedWithMe": {
-      "emptyText": "No one has shared any files or folders with you yet."
+      "emptyText": "No one has shared any files or folders with you yet.",
+      "filters": {
+        "search": "Search by name",
+        "source": "Source",
+        "allSources": "All sources",
+        "group": "Group",
+        "allGroups": "All groups",
+        "sharedBy": "Shared by",
+        "anyone": "Anyone",
+        "type": "Type",
+        "allTypes": "All types",
+        "images": "Images",
+        "pdf": "PDF",
+        "text": "Text",
+        "sortShared": "Date shared",
+        "sortName": "Name",
+        "sortSize": "Size",
+        "asc": "Ascending",
+        "desc": "Descending",
+        "clear": "Clear filters",
+        "from": "Shared from",
+        "to": "Shared until",
+        "noResults": "No files match the filters."
+      },
+      "sourceType": {
+        "user": "Shared directly",
+        "group": "Shared to a group",
+        "group_scope": "Group file"
+      },
+      "sourceBy": "{who} · {when}",
+      "sourceExpires": "expires: {date}",
+      "groupTitle": "Shared with the group",
+      "groupEmptyText": "No files have been shared with this group yet."
     },
     "newMenu": {
       "trigger": "New",
@@ -1204,6 +1268,15 @@
       "title": "Storage limits",
       "userLimitLabel": "User limit",
       "groupLimitLabel": "Group limit",
+      "usersLabel": "Users",
+      "searchPlaceholder": "Search by name or email…",
+      "noResults": "No results",
+      "removeItem": "Remove",
+      "saveCount": "Save ({count} items)",
+      "bulkSuccess": "The limit was saved for {count} items.",
+      "bulkPartial": "{ok} saved, {failed} failed.",
+      "groupsLabel": "Groups",
+      "groupSearchPlaceholder": "Search by group name…",
       "targetIdLabel": "Target ID",
       "limitMbLabel": "Limit (MB)",
       "noLimitLabel": "No limit",

@@ -10,6 +10,8 @@
   },
   "nav": {
     "workspace": "Munkaterület",
+    "exit_group": "Kilépés a csoportból",
+    "poll_pending": "Szavazásra vár",
     "navigation": "Navigáció",
     "dashboard": "Vezérlőpult",
     "groups": "Csoportok",
@@ -59,9 +61,11 @@
     "passwords_do_not_match": "A jelszavak nem egyeznek",
     "brand_title": "WORF",
     "subtitle": "Csapatkezelés és munkafolyamatok",
-    "redirect_info": "Átirányítunk a bejelentkezési oldalra",
-    "secure_connection": "Biztonságos, titkosított kapcsolat",
-    "footer_copyright": "© 2025 WORF",
+    "redirect_info": "Egy kattintás, és már bent is vagy.",
+    "feature_tasks": "Feladatok és határidők egy helyen",
+    "feature_minutes": "Jegyzőkönyvek, szavazások, naptár",
+    "feature_files": "Közös fájlok és posztok a csapatnak",
+    "footer_copyright": "© {year} WORF",
     "footer_terms": "Feltételek",
     "footer_privacy": "Adatvédelem",
     "error_title": "A bejelentkezés nem sikerült",
@@ -223,7 +227,15 @@
       "filter_tag_all": "Minden címke",
       "archived_badge": "Archivált",
       "trash": "Kuka",
-      "empty_filtered": "Nincs a szűrésnek megfelelő jegyzőkönyv."
+      "empty_filtered": "Nincs a szűrésnek megfelelő jegyzőkönyv.",
+      "search_placeholder": "Keresés…",
+      "search_clear": "Keresés törlése",
+      "search_loading": "Keresés… eddig {count} elem betöltve, a többi oldal is betöltődik.",
+      "search_count": "{count} találat",
+      "search_capped": "A keresés az első {count} elemre vonatkozik – a többi eléréséhez szűkítsd a listát a szűrőkkel.",
+      "search_partial": "A betöltés hibára futott, a keresés csak a már betöltött {count} elemre vonatkozik.",
+      "no_results": "Nincs találat a(z) „{query}” keresésre.",
+      "load_more": "Továbbiak betöltése"
     },
     "status_enum": {
       "DRAFT": "Piszkozat",
@@ -565,6 +577,13 @@
       "filter_status_all": "Mind",
       "empty": "Ebben a csoportban még nincs szavazás.",
       "empty_filtered": "Nincs a szűrésnek megfelelő szavazás.",
+      "search_placeholder": "Keresés…",
+      "search_clear": "Keresés törlése",
+      "search_loading": "Keresés… eddig {count} elem betöltve, a többi oldal is betöltődik.",
+      "search_count": "{count} találat",
+      "search_capped": "A keresés az első {count} elemre vonatkozik – a többi eléréséhez szűkítsd a listát a szűrőkkel.",
+      "search_partial": "A betöltés hibára futott, a keresés csak a már betöltött {count} elemre vonatkozik.",
+      "no_results": "Nincs találat a(z) „{query}” keresésre.",
       "load_more": "Továbbiak betöltése",
       "option_count": "{count} opció",
       "anonymous": "Anonim",
@@ -670,6 +689,18 @@
         "duplicate": "Egy opciót csak egyszer választhatsz.",
         "unknown_option": "A kiválasztott opció már nem létezik. Töltsd újra az oldalt."
       }
+    },
+    "chart": {
+      "title": "Diagram",
+      "type": "Diagram típusa",
+      "pie": "Kördiagram",
+      "bar": "Oszlopdiagram",
+      "legend": "Jelmagyarázat",
+      "export_png": "PNG",
+      "export_pdf": "PDF",
+      "export_error": "Az exportálás nem sikerült.",
+      "no_votes": "Még nincs szavazat",
+      "percent_note": "A százalék a résztvevők arányát mutatja, ezért többes választásnál az összeg meghaladhatja a 100%-ot."
     },
     "results": {
       "title": "Eredmény",
@@ -1030,7 +1061,8 @@
         "prev": "Előző",
         "next": "Következő",
         "range": "{from}–{to} / {total}"
-      }
+      },
+      "groups": "Csoportok"
     },
     "bulk": {
       "selectedCount": "{count} kijelölve",
@@ -1064,7 +1096,39 @@
       "groupEmptyText": "Nincs csillagozott elem ebben a csoportban."
     },
     "sharedWithMe": {
-      "emptyText": "Senki nem osztott meg veled fájlt vagy mappát."
+      "emptyText": "Senki nem osztott meg veled fájlt vagy mappát.",
+      "filters": {
+        "search": "Keresés név szerint",
+        "source": "Forrás",
+        "allSources": "Minden forrás",
+        "group": "Csoport",
+        "allGroups": "Minden csoport",
+        "sharedBy": "Megosztotta",
+        "anyone": "Bárki",
+        "type": "Típus",
+        "allTypes": "Minden típus",
+        "images": "Képek",
+        "pdf": "PDF",
+        "text": "Szöveg",
+        "sortShared": "Megosztás ideje",
+        "sortName": "Név",
+        "sortSize": "Méret",
+        "asc": "Növekvő",
+        "desc": "Csökkenő",
+        "clear": "Szűrők törlése",
+        "from": "Megosztva ettől",
+        "to": "Megosztva eddig",
+        "noResults": "Nincs a szűrésnek megfelelő fájl."
+      },
+      "sourceType": {
+        "user": "Közvetlenül megosztva",
+        "group": "Csoportnak megosztva",
+        "group_scope": "Csoport fájlja"
+      },
+      "sourceBy": "{who} · {when}",
+      "sourceExpires": "lejár: {date}",
+      "groupTitle": "Megosztva a csoporttal",
+      "groupEmptyText": "Ezzel a csoporttal még nem osztottak meg fájlt."
     },
     "newMenu": {
       "trigger": "Új",
@@ -1204,6 +1268,15 @@
       "title": "Tárhelykorlátok",
       "userLimitLabel": "Felhasználói korlát",
       "groupLimitLabel": "Csoport korlát",
+      "usersLabel": "Felhasználók",
+      "searchPlaceholder": "Keresés névre vagy emailre…",
+      "noResults": "Nincs találat",
+      "removeItem": "Eltávolítás",
+      "saveCount": "Mentés ({count} elem)",
+      "bulkSuccess": "A korlát {count} elemnél mentve.",
+      "bulkPartial": "{ok} sikerült, {failed} nem sikerült menteni.",
+      "groupsLabel": "Csoportok",
+      "groupSearchPlaceholder": "Keresés csoportnévre…",
       "targetIdLabel": "Cél azonosító",
       "limitMbLabel": "Korlát (MB)",
       "noLimitLabel": "Nincs korlát",

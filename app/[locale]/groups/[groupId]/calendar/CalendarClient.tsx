@@ -9,13 +9,14 @@ import type {EventResizeDoneArg} from '@fullcalendar/interaction';
 import allLocales from '@fullcalendar/core/locales-all';
 import type {DateClickArg} from '@fullcalendar/interaction';
 import type {DateSelectArg, DatesSetArg, EventClickArg, EventDropArg} from '@fullcalendar/core';
-import {CalendarDays, Plus} from 'lucide-react';
+import {CalendarDays, Plus, Printer} from 'lucide-react';
 import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import Skeleton from '@/components/ui/Skeleton';
 import {useCalendarPermissions} from './hooks/useCalendarPermissions';
 import {useCalendarData} from './hooks/useCalendarData';
 import CalendarFormModal from './components/CalendarFormModal';
+import CalendarPrintDialog from './components/CalendarPrintDialog';
 import CalendarSelector from './components/CalendarSelector';
 import EventFormModal from './components/EventFormModal';
 import EventViewModal from './components/EventViewModal';
@@ -97,6 +98,7 @@ export default function CalendarClient({groupId, locale}: CalendarClientProps) {
   const [eventToEdit, setEventToEdit] = useState<GroupCalendarEventItem | null>(null);
   const [eventDraftRange, setEventDraftRange] = useState<EventDraftRange | null>(null);
   const [calendarDeleteOpen, setCalendarDeleteOpen] = useState(false);
+  const [printOpen, setPrintOpen] = useState(false);
 
   const permissions = useCalendarPermissions({
     groupId: decodedGroupId,

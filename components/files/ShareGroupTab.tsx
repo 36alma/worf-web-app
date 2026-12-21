@@ -5,6 +5,9 @@ import { useTranslations } from 'next-intl';
 import Button from '@/components/ui/Button';
 import { Switch } from '@/components/ui/Switch';
 import { canGrantShareFlags, type ShareFlagSet } from '@/lib/permissions/filesGuard';
+import type { ShareTargetGroup } from '@/lib/api/files';
+
+const TARGET_FLAG_KEYS = ['can_view', 'can_download', 'can_edit', 'can_delete', 'can_share'] as const;
 
 export interface ShareGroupEntry {
   group_id: string;
@@ -23,17 +26,32 @@ export interface ShareGroupTabProps {
   showCanUpload?: boolean;
   /** Sharer's own effective flags, used to disable the "allow upload" toggle when they don't hold `can_upload` themselves (no escalation, mirrors `ShareUserTab`). */
   myFlags: ShareFlagSet;
+  /** File share targets (server-computed grantable maximum per group). When set, replaces `userGroups` and shows per-flag toggles. */
+  targets?: ShareTargetGroup[];
   isSharing: boolean;
   revokingGroupId: string | null;
-  onShare: (groupId: string, canUpload: boolean) => Promise<void>;
+  onShare: (groupId: string, canUpload: boolean, flags?: ShareFlagSet) => Promise<void>;
   onRevoke: (groupId: string) => Promise<void>;
 }
 
-export default function ShareGroupTab({ shares, userGroups, isLoading, showCanUpload, myFlags, isSharing, revokingGroupId, onShare, onRevoke }: ShareGroupTabProps) {
+export default function ShareGroupTab({ shares, userGroups, isLoading, showCanUpload, myFlags, targets, isSharing, revokingGroupId, onShare, onRevoke }: ShareGroupTabProps) {
   const t = useTranslations('files');
   const [selectedGroupId, setSelectedGroupId] = useState('');
   const [canUpload, setCanUpload] = useState(false);
   const canGrantUpload = canGrantShareFlags(myFlags, { can_upload: true });
+  const [flags, setFlags] = useState<ShareFlagSet>({ can_view: true, can_download: true });
+  // Encoded group ids differ per call for the same group, so never compare them as strings: use the server's `already_shared` (targets) or the group name.
+  const options = targets
+    ? targets.filter((target) => !target.already_shared).map((target) => ({ id: target.group_id, name: target.group_name }))
+    : userGroups.filter((group) => !shares.some((share) => share.group_name === group.name));
+  const selectedTarget = targets?.find((target) => target.group_id === selectedGroupId);
+
+  const selectGroup = (groupId: string) => {
+    setSelectedGroupId(groupId);
+    const target = targets?.find((item) => item.group_id === groupId);
+    // Keep the default view+download, but never above what the server says is grantable.
+    if (target) setFlags({ can_view: target.can_view, can_download: target.can_download });
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -46,18 +64,37 @@ export default function ShareGroupTab({ shares, userGroups, isLoading, showCanUp
             id="share-group-select"
             className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)] outline-none focus-visible:border-border-focus"
             value={selectedGroupId}
-            onChange={(event) => setSelectedGroupId(event.target.value)}
+            onChange={(event) => selectGroup(event.target.value)}
           >
             <option value="">{t('share.selectGroupPlaceholder')}</option>
-            {userGroups.filter((group) => !shares.some((share) => share.group_id === group.id)).map((group) => (
+            {options.map((group) => (
               <option key={group.id} value={group.id}>{group.name}</option>
             ))}
           </select>
         </div>
-        <Button type="button" variant="primary" loading={isSharing} disabled={!selectedGroupId} onClick={() => void onShare(selectedGroupId, canUpload).then(() => setSelectedGroupId(''))}>
+        <Button type="button" variant="primary" loading={isSharing} disabled={!selectedGroupId} onClick={() => void onShare(selectedGroupId, canUpload, targets ? flags : undefined).then(() => setSelectedGroupId(''))}>
           {t('share.shareButton')}
         </Button>
       </div>
+
+      {targets && selectedTarget && (
+        <div className="flex flex-wrap gap-3">
+          {TARGET_FLAG_KEYS.map((key) => {
+            const disabled = !selectedTarget[key];
+            return (
+              <label key={key} className={`flex items-center gap-1.5 text-xs ${disabled ? 'opacity-40' : 'text-[var(--text-secondary)]'}`} title={disabled ? t('share.user.cannotGrant') : undefined}>
+                <input
+                  type="checkbox"
+                  disabled={disabled}
+                  checked={flags[key] === true}
+                  onChange={(e) => setFlags((current) => ({ ...current, [key]: e.target.checked }))}
+                />
+                {t(`share.user.flags.${key}` as never)}
+              </label>
+            );
+          })}
+        </div>
+      )}
 
       {showCanUpload && (
         <label className={`flex items-center gap-2 text-sm ${canGrantUpload ? 'text-[var(--text-secondary)]' : 'opacity-40'}`} title={canGrantUpload ? undefined : t('share.user.cannotGrant')}>

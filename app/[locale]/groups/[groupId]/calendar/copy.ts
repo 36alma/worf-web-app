@@ -99,7 +99,23 @@ export const getCalendarCopy = (locale: SupportedLocale): CalendarCopy =>
           MONTHLY: 'Havonta',
           YEARLY: 'Évente'
         },
-        emptyValue: 'Nincs megadva'
+        emptyValue: 'Nincs megadva',
+        print: {
+          button: 'Nyomtatás / PDF',
+          title: 'Naptár nyomtatása',
+          documentTitle: 'Csoportnaptár',
+          view: 'Nézet',
+          date: 'Dátum',
+          landscape: 'A4 fekvő',
+          portrait: 'A4 álló',
+          legend: 'Jelmagyarázat',
+          print: 'Nyomtatás',
+          noEvents: 'Erre a napra nincs esemény.',
+          continued: 'folytatódik',
+          pickOne: 'Válassz ki legalább egy naptárat.',
+          hint: 'A böngésző nyomtatási ablakában a „Mentés PDF-ként” célt választva PDF-et kapsz. A naptárakat szín és betűjel is megkülönbözteti, így fekete-fehér nyomtatásban is jól elkülönülnek.',
+          error: 'A nyomtatási nézet nem készíthető el.'
+        }
       }
     : {
         title: 'Group Calendar',
@@ -198,5 +214,21 @@ export const getCalendarCopy = (locale: SupportedLocale): CalendarCopy =>
           MONTHLY: 'Monthly',
           YEARLY: 'Yearly'
         },
-        emptyValue: 'Not set'
+        emptyValue: 'Not set',
+        print: {
+          button: 'Print / PDF',
+          title: 'Print calendar',
+          documentTitle: 'Group calendar',
+          view: 'View',
+          date: 'Date',
+          landscape: 'A4 landscape',
+          portrait: 'A4 portrait',
+          legend: 'Legend',
+          print: 'Print',
+          noEvents: 'No events on this day.',
+          continued: 'continued',
+          pickOne: 'Select at least one calendar.',
+          hint: 'Choose “Save as PDF” in the browser print dialog to get a PDF. Calendars are told apart by colour and a letter mark, so they stay distinguishable in black-and-white prints.',
+          error: 'The print view could not be created.'
+        }
       };

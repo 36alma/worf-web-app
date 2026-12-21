@@ -5,12 +5,13 @@ import {useTranslations} from 'next-intl';
 import {ChevronDown, ChevronUp} from 'lucide-react';
 
 import Button from '@/components/ui/Button';
+import PollChart from './PollChart';
 import {voteCount, voteShare} from '@/lib/polls/model';
 import type {Poll, PollVote} from '@/lib/polls/types';
 import type {GroupUser} from '@/components/groups/tasks/types';
 
 export interface PollResultsProps {
-  poll: Pick<Poll, 'options' | 'totalVoters' | 'isAnonymous'>;
+  poll: Pick<Poll, 'question' | 'options' | 'totalVoters' | 'isAnonymous' | 'allowMultiple'>;
   /** The group's members, to name the voters of a named poll. */
   members: GroupUser[];
 }
@@ -99,6 +100,8 @@ export default function PollResults({poll, members}: PollResultsProps) {
       </ul>
 
       {poll.isAnonymous && <p className="text-xs text-[var(--text-tertiary)]">{t('results.anonymous_note')}</p>}
+
+      <PollChart poll={poll} />
     </section>
   );
 }

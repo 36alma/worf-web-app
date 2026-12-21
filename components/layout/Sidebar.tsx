@@ -7,7 +7,7 @@ import * as ScrollArea from '@radix-ui/react-scroll-area';
 import * as Select from '@radix-ui/react-select';
 import * as Separator from '@radix-ui/react-separator';
 import * as Tooltip from '@radix-ui/react-tooltip';
-import { CalendarDays, Check, ChevronDown, ClipboardList, FolderOpen, Home, ScrollText, Shield, Sparkles, StickyNote, Users, Vote, X } from 'lucide-react';
+import { CalendarDays, Check, ChevronDown, ClipboardList, LogOut, FolderOpen, Home, ScrollText, Shield, Sparkles, StickyNote, Users, Vote, X } from 'lucide-react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { useParams, usePathname, useRouter } from 'next/navigation';
@@ -15,6 +15,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ElementType } from 'react';
 import { getUserGroups } from '@/lib/api/groups';
 import { getGroupPermissions } from '@/lib/api/permissions';
+import { usePendingPolls } from '@/hooks/usePendingPolls';
 import { usePendingWitnessMinutes } from '@/hooks/usePendingWitnessMinutes';
 import { normalizeGroupId } from '@/lib/utils/groupId';
 import {
@@ -211,6 +212,12 @@ function SidebarContent({ isMobile }: { isMobile?: boolean }) {
     refreshKey: pathname.includes('/minutes') ? pathname : ''
   });
 
+  const { total: pendingPolls } = usePendingPolls({
+    enabled: !!user,
+    groupName: activeGroupId ? groups.find((group) => group.id === activeGroupId)?.name ?? selectedGroupName ?? '' : '',
+    refreshKey: pathname.includes('/polls') ? pathname : ''
+  });
+
   useEffect(() => {
     if (!pathGroupId || !isGroupsLoaded || isGroupsLoadError) return;
     const exists = groups.some((group) => group.id === pathGroupId);
@@ -223,7 +230,8 @@ function SidebarContent({ isMobile }: { isMobile?: boolean }) {
   }, [groups, isGroupsLoadError, isGroupsLoaded, pathGroupId, setSelectedGroupId]);
 
   useEffect(() => {
-    let mounted = true;
+    // No "mounted" guard on purpose: writing the status to the store flips `groupPermissionsStatusById`, which
+    // re-runs this effect and would discard the response, leaving the group stuck in `loading` forever.
     const loadSelectedGroupPermissions = async () => {
       if (!activeGroupId) return;
       const permissionStatus = groupPermissionsStatusById[activeGroupId];
@@ -231,19 +239,12 @@ function SidebarContent({ isMobile }: { isMobile?: boolean }) {
       setGroupPermissionsLoading(activeGroupId, true);
       try {
         const permissions = await getGroupPermissions(activeGroupId);
-        if (mounted) {
-          setGroupPermissions(activeGroupId, permissions);
-        }
+        setGroupPermissions(activeGroupId, permissions);
       } catch {
-        if (mounted) {
-          setGroupPermissionsError(activeGroupId);
-        }
+        setGroupPermissionsError(activeGroupId);
       }
     };
     void loadSelectedGroupPermissions();
-    return () => {
-      mounted = false;
-    };
   }, [
     activeGroupId,
     groupPermissionsStatusById,
@@ -361,7 +362,7 @@ function SidebarContent({ isMobile }: { isMobile?: boolean }) {
                         <Select.Trigger className="workspace-select inline-flex h-[var(--input-height)] w-full items-center justify-between rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-input)] px-3 text-sm text-[var(--text-primary)] hover:border-[var(--border-hover)]">
                           <span className="truncate">
                             <Select.Value placeholder={groupsT('team_selector_placeholder')}>
-                              {activeGroupId && activeGroupId !== '__none__'
+                              {activeGroupId
                                 ? groups.find((g) => g.id === activeGroupId)?.name || selectedGroupName || groupsT('team_selector_placeholder')
                                 : groupsT('team_selector_placeholder')}
                             </Select.Value>
@@ -373,10 +374,15 @@ function SidebarContent({ isMobile }: { isMobile?: boolean }) {
                         <Select.Portal>
                           <Select.Content className="dropdown-content z-50 max-h-64 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-elevated)] p-1">
                             <Select.Viewport>
-                              <Select.Item value="__none__" className="relative flex cursor-pointer items-center rounded-[var(--radius-sm)] py-2 pl-8 pr-3 text-sm text-[var(--text-primary)] data-[highlighted]:bg-[var(--bg-hover)] data-[highlighted]:outline-none">
-                                <Select.ItemIndicator className="absolute left-2"><Check size={14} strokeWidth={1.75} /></Select.ItemIndicator>
-                                <Select.ItemText>{groupsT('team_selector_placeholder')}</Select.ItemText>
-                              </Select.Item>
+                              {activeGroupId && (
+                                <>
+                                  <Select.Item value="__none__" className="relative flex cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] bg-[var(--accent-subtle)] px-3 py-2 text-sm font-medium text-[var(--accent)] data-[highlighted]:bg-[var(--accent)] data-[highlighted]:text-white data-[highlighted]:outline-none">
+                                    <LogOut size={14} strokeWidth={1.75} />
+                                    <Select.ItemText>{t('exit_group')}</Select.ItemText>
+                                  </Select.Item>
+                                  <Select.Separator className="my-1 h-px bg-[var(--border-subtle)]" />
+                                </>
+                              )}
                               {groups.map((group) => (
                                 <Select.Item key={group.id} value={group.id} className="relative flex cursor-pointer items-center rounded-[var(--radius-sm)] py-2 pl-8 pr-3 text-sm text-[var(--text-primary)] data-[highlighted]:bg-[var(--bg-hover)] data-[highlighted]:outline-none">
                                   <Select.ItemIndicator className="absolute left-2"><Check size={14} strokeWidth={1.75} /></Select.ItemIndicator>
@@ -416,6 +422,15 @@ function SidebarContent({ isMobile }: { isMobile?: boolean }) {
                           >
                             <Icon size={18} strokeWidth={1.75} />
                             {t(key)}
+                            {key === 'polls' && pendingPolls > 0 && (
+                              <span
+                                className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
+                                aria-label={t('poll_pending')}
+                                title={t('poll_pending')}
+                              >
+                                {pendingPolls}
+                              </span>
+                            )}
                             {key === 'minutes' && pendingMinutes > 0 && (
                               <span
                                 className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"

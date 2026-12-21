@@ -130,14 +130,14 @@ export interface TrashListResponse {
 export const getTrash = (offset = 0, limit = 20) =>
   apiClient.get<TrashListResponse>('/v1/files/trash', {params: {offset, limit}});
 
-export const shareWithGroup = (file_id: string, group_id: string) =>
+export const shareWithGroup = (file_id: string, group_id: string, flags: ShareFlags = {}) =>
   apiClient.post<{
     file_id: string;
     group_id: string;
     group_name: string;
     shared_with_count: number;
     shared_at: string;
-  }>('/v1/files/share/group', {file_id, group_id});
+  }>('/v1/files/share/group', {file_id, group_id, ...flags});
 
 export const revokeGroupShare = (file_id: string, group_id: string) =>
   apiClient.post<{status: string; file_id: string; group_id: string}>(
@@ -337,3 +337,90 @@ export interface StorageUsageResponse {
 
 export const getStorageUsage = (scope: FileScope = 'private', group_id?: string | null) =>
   apiClient.post<StorageUsageResponse>('/v1/files/storage/usage', {scope, group_id});
+
+export interface ShareTargetFlags {
+  can_view: boolean;
+  can_download: boolean;
+  can_edit: boolean;
+  can_delete: boolean;
+  can_share: boolean;
+}
+
+export interface ShareTargetGroup extends ShareTargetFlags {
+  group_id: string;
+  group_name: string;
+  already_shared: boolean;
+}
+
+export interface ShareTargetUser extends ShareTargetFlags {
+  user_id: string;
+  username: string;
+  full_name: string | null;
+  already_shared: boolean;
+  groups: Array<ShareTargetFlags & {group_id: string; group_name: string}>;
+}
+
+/** Groups the caller may share the file with, plus the maximum flags grantable per group. */
+export const getShareGroupTargets = (file_id: string) =>
+  apiClient.post<{file_id: string; groups: ShareTargetGroup[]}>('/v1/files/share/group/targets', {file_id});
+
+/** Users the caller may share the file with (via common groups), plus the maximum flags grantable per user. */
+export const getShareUserTargets = (file_id: string) =>
+  apiClient.post<{file_id: string; users: ShareTargetUser[]}>('/v1/files/share/user/targets', {file_id});
+
+export type SharedFileSourceType = 'user' | 'group' | 'group_scope';
+
+export interface SharedFileSource {
+  type: SharedFileSourceType;
+  group_id: string | null;
+  group_name: string | null;
+  shared_by: {user_id: string; username: string} | null;
+  shared_at: string;
+  expiration_date: string | null;
+  can_view: boolean;
+  can_download: boolean;
+  can_edit: boolean;
+  can_delete: boolean;
+  can_share: boolean;
+}
+
+export interface SharedFileEntry {
+  id: string;
+  original_name: string;
+  mime_type: string | null;
+  size_bytes: number | null;
+  uploaded_at: string;
+  folder_id: string | null;
+  owner: {user_id: string; username: string};
+  latest_shared_at: string;
+  sources: SharedFileSource[];
+}
+
+export interface SharedFilesFilter {
+  source?: SharedFileSourceType;
+  group_id?: string;
+  shared_by_user_id?: string;
+  shared_from?: string;
+  shared_to?: string;
+  q?: string;
+  mime_type?: string;
+  sort?: 'shared_at' | 'name' | 'size';
+  order?: 'asc' | 'desc';
+}
+
+export interface SharedFilesListResponse {
+  files: SharedFileEntry[];
+  total: number;
+  offset: number;
+  limit: number;
+  /** Always computed from the full, unfiltered set. */
+  facets: {
+    groups: Array<{group_id: string; group_name: string; file_count: number}>;
+    shared_by: Array<{user_id: string; username: string; file_count: number}>;
+    sources: Array<{source: SharedFileSourceType; file_count: number}>;
+  };
+}
+
+/** Files shared with me, with per-file sources, filters and facets (spec §10). */
+export const getSharedWithMeFiles = (filter: SharedFilesFilter = {}, offset = 0, limit = 20) =>
+  apiClient.post<SharedFilesListResponse>('/v1/files/shared-with-me/files', {...filter, offset, limit});

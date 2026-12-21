@@ -1,5 +1,4 @@
-import Link from 'next/link';
-import { Bot } from 'lucide-react';
+import { CalendarDays, ClipboardList, FolderOpen, Sparkles } from 'lucide-react';
 import {redirect} from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import LoginForm from '@/components/auth/LoginForm';
@@ -37,7 +36,7 @@ export default async function LoginPage({
       <div className="auth-card">
         <div className="auth-logo">
           <div className="auth-logo-icon">
-            <Bot size={32} strokeWidth={1.75} />
+            <Sparkles size={30} strokeWidth={1.75} />
           </div>
         </div>
 
@@ -51,8 +50,14 @@ export default async function LoginPage({
         <LoginForm />
       </div>
 
+      <ul className="auth-features">
+        <li><ClipboardList size={15} strokeWidth={1.75} />{t('feature_tasks')}</li>
+        <li><CalendarDays size={15} strokeWidth={1.75} />{t('feature_minutes')}</li>
+        <li><FolderOpen size={15} strokeWidth={1.75} />{t('feature_files')}</li>
+      </ul>
+
       <footer className="auth-footer">
-        <span>{t('footer_copyright')}</span>
+        <span>{t('footer_copyright', {year: new Date().getFullYear()})}</span>
       </footer>
     </div>
   );

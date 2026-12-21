@@ -100,6 +100,7 @@ function FileGridCard({
       <ContextMenuTrigger asChild>
         <div
           ref={setRefs}
+          data-entry-id={entry.id}
           onClick={() => (entry.kind === 'folder' ? onOpenFolder(entry.id) : onOpenFile(entry.id))}
           onKeyDown={(event) => {
             if (event.key === 'Enter' || event.key === ' ') {
@@ -112,6 +113,7 @@ function FileGridCard({
           {...draggable.attributes}
           className={clsx(
             'group relative flex cursor-pointer flex-col items-start gap-2 rounded-[var(--radius-lg)] border-[0.5px] border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-left transition-colors hover:bg-[var(--bg-hover)]',
+            isSelected && 'border-[var(--accent)] bg-[var(--bg-active)]',
             draggable.isDragging && 'opacity-40',
             droppable.isOver && entry.kind === 'folder' && 'bg-[var(--bg-active)] ring-2 ring-inset ring-[var(--accent)]'
           )}

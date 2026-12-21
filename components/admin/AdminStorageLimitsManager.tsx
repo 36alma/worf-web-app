@@ -1,19 +1,15 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import toast from 'react-hot-toast';
 import Button from '@/components/ui/Button';
+import EntityMultiSelect, { type EntityOption } from './EntityMultiSelect';
 import { getAdminUsers } from '@/lib/api/admin';
 import { getAllGroups } from '@/lib/api/groups';
 import { setUserStorageLimit, setGroupStorageLimit } from '@/lib/api/files';
 
 type RawObject = Record<string, unknown>;
-
-interface SelectableEntity {
-  id: string;
-  label: string;
-}
 
 const readArray = (payload: unknown, knownKeys: string[]): unknown[] => {
   const source =
@@ -24,49 +20,114 @@ const readArray = (payload: unknown, knownKeys: string[]): unknown[] => {
   return Array.isArray(found) ? found : [];
 };
 
-const toUsers = (payload: unknown): SelectableEntity[] =>
+const toUsers = (payload: unknown): EntityOption[] =>
   readArray(payload, ['users', 'items', 'rows'])
-    .map((item) => {
+    .map((item): EntityOption | null => {
       if (!item || typeof item !== 'object') return null;
       const row = item as RawObject;
       const id = String(row.user_id ?? row.id ?? '').trim();
       if (!id) return null;
       const username = String(row.username ?? '').trim();
       const email = String(row.email ?? '').trim();
-      return { id, label: username || email || id };
+      return { id, label: username || email || id, sub: username && email ? email : undefined };
     })
-    .filter((value): value is SelectableEntity => value !== null);
+    .filter((value): value is EntityOption => value !== null);
 
-const toGroups = (payload: unknown): SelectableEntity[] =>
+const toGroups = (payload: unknown): EntityOption[] =>
   readArray(payload, ['groups', 'items', 'rows', 'result'])
-    .map((item) => {
+    .map((item): EntityOption | null => {
       if (!item || typeof item !== 'object') return null;
       const row = item as RawObject;
       const id = String(row.group_id ?? row.id ?? '').trim();
       if (!id) return null;
       return { id, label: String(row.group_name ?? row.name ?? id) };
     })
-    .filter((value): value is SelectableEntity => value !== null);
+    .filter((value): value is EntityOption => value !== null);
 
-interface LimitFormState {
-  targetId: string;
-  limitMb: string;
-  noLimit: boolean;
+type LimitKind = 'user' | 'group';
+
+interface LimitSectionProps {
+  kind: LimitKind;
+  options: EntityOption[];
 }
 
-const emptyForm: LimitFormState = { targetId: '', limitMb: '', noLimit: false };
+function LimitSection({ kind, options }: LimitSectionProps) {
+  const t = useTranslations('files');
+  const [ids, setIds] = useState<string[]>([]);
+  const [limitMb, setLimitMb] = useState('');
+  const [noLimit, setNoLimit] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const save = async () => {
+    if (ids.length === 0) return;
+    const limitBytes = noLimit ? null : Math.round(Number(limitMb) * 1024 * 1024);
+    if (!noLimit && (!limitMb || Number.isNaN(limitBytes) || (limitBytes ?? 0) <= 0)) return;
+
+    const apply = kind === 'user' ? setUserStorageLimit : setGroupStorageLimit;
+    setIsSaving(true);
+    const results = await Promise.allSettled(ids.map((id) => apply(id, limitBytes)));
+    const failedIds = ids.filter((_, index) => results[index].status === 'rejected');
+    const okCount = ids.length - failedIds.length;
+    if (failedIds.length === 0) {
+      toast.success(okCount > 1 ? t('admin.bulkSuccess', { count: okCount }) : t('admin.saveSuccess'));
+      setIds([]);
+      setLimitMb('');
+      setNoLimit(false);
+    } else {
+      toast.error(t('admin.bulkPartial', { ok: okCount, failed: failedIds.length }));
+      setIds(failedIds);
+    }
+    setIsSaving(false);
+  };
+
+  return (
+    <section className="space-y-3">
+      <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+        {t(kind === 'user' ? 'admin.userLimitLabel' : 'admin.groupLimitLabel')}
+      </h2>
+      <div>
+        <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[var(--text-tertiary)]">
+          {t(kind === 'user' ? 'admin.usersLabel' : 'admin.groupsLabel')}
+        </label>
+        <EntityMultiSelect
+          options={options}
+          selectedIds={ids}
+          onChange={setIds}
+          placeholder={t(kind === 'user' ? 'admin.searchPlaceholder' : 'admin.groupSearchPlaceholder')}
+        />
+      </div>
+      <div className="flex flex-wrap items-end gap-3">
+        <div>
+          <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[var(--text-tertiary)]">
+            {t('admin.limitMbLabel')}
+          </label>
+          <input
+            type="number"
+            min={1}
+            disabled={noLimit}
+            value={limitMb}
+            onChange={(event) => setLimitMb(event.target.value)}
+            className="w-32 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)] outline-none disabled:opacity-50"
+          />
+        </div>
+        <label className="mb-2 flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+          <input type="checkbox" checked={noLimit} onChange={(event) => setNoLimit(event.target.checked)} />
+          {t('admin.noLimitLabel')}
+        </label>
+        <Button type="button" variant="primary" loading={isSaving} disabled={ids.length === 0} onClick={save}>
+          {ids.length > 1 ? t('admin.saveCount', { count: ids.length }) : t('admin.save')}
+        </Button>
+      </div>
+    </section>
+  );
+}
 
 export default function AdminStorageLimitsManager() {
   const t = useTranslations('files');
 
-  const [users, setUsers] = useState<SelectableEntity[]>([]);
-  const [groups, setGroups] = useState<SelectableEntity[]>([]);
+  const [users, setUsers] = useState<EntityOption[]>([]);
+  const [groups, setGroups] = useState<EntityOption[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-
-  const [userForm, setUserForm] = useState<LimitFormState>(emptyForm);
-  const [groupForm, setGroupForm] = useState<LimitFormState>(emptyForm);
-  const [isSavingUser, setIsSavingUser] = useState(false);
-  const [isSavingGroup, setIsSavingGroup] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -89,36 +150,6 @@ export default function AdminStorageLimitsManager() {
     };
   }, [t]);
 
-  const submitLimit = async (
-    kind: 'user' | 'group',
-    form: LimitFormState,
-    setSaving: (value: boolean) => void,
-    resetForm: () => void
-  ) => {
-    if (!form.targetId) return;
-    const limitBytes = form.noLimit ? null : Math.round(Number(form.limitMb) * 1024 * 1024);
-    if (!form.noLimit && (!form.limitMb || Number.isNaN(limitBytes) || (limitBytes ?? 0) <= 0)) {
-      return;
-    }
-
-    setSaving(true);
-    try {
-      if (kind === 'user') {
-        await setUserStorageLimit(form.targetId, limitBytes);
-      } else {
-        await setGroupStorageLimit(form.targetId, limitBytes);
-      }
-      toast.success(t('admin.saveSuccess'));
-      resetForm();
-    } catch {
-      toast.error(t('admin.saveError'));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const targetOptions = useMemo(() => ({ users, groups }), [users, groups]);
-
   if (isLoading) {
     return (
       <div className="space-y-2">
@@ -131,112 +162,8 @@ export default function AdminStorageLimitsManager() {
   return (
     <div className="space-y-8">
       <h1 className="text-lg font-semibold text-[var(--text-primary)]">{t('admin.title')}</h1>
-
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-[var(--text-primary)]">{t('admin.userLimitLabel')}</h2>
-        <div className="flex flex-wrap items-end gap-3">
-          <div>
-            <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[var(--text-tertiary)]">
-              {t('admin.targetIdLabel')}
-            </label>
-            <select
-              className="min-w-[200px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)] outline-none"
-              value={userForm.targetId}
-              onChange={(event) => setUserForm((prev) => ({ ...prev, targetId: event.target.value }))}
-            >
-              <option value="">-</option>
-              {targetOptions.users.map((user) => (
-                <option key={user.id} value={user.id}>
-                  {user.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[var(--text-tertiary)]">
-              {t('admin.limitMbLabel')}
-            </label>
-            <input
-              type="number"
-              min={1}
-              disabled={userForm.noLimit}
-              value={userForm.limitMb}
-              onChange={(event) => setUserForm((prev) => ({ ...prev, limitMb: event.target.value }))}
-              className="w-32 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)] outline-none disabled:opacity-50"
-            />
-          </div>
-          <label className="mb-2 flex items-center gap-2 text-sm text-[var(--text-secondary)]">
-            <input
-              type="checkbox"
-              checked={userForm.noLimit}
-              onChange={(event) => setUserForm((prev) => ({ ...prev, noLimit: event.target.checked }))}
-            />
-            {t('admin.noLimitLabel')}
-          </label>
-          <Button
-            type="button"
-            variant="primary"
-            loading={isSavingUser}
-            disabled={!userForm.targetId}
-            onClick={() => submitLimit('user', userForm, setIsSavingUser, () => setUserForm(emptyForm))}
-          >
-            {t('admin.save')}
-          </Button>
-        </div>
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-[var(--text-primary)]">{t('admin.groupLimitLabel')}</h2>
-        <div className="flex flex-wrap items-end gap-3">
-          <div>
-            <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[var(--text-tertiary)]">
-              {t('admin.targetIdLabel')}
-            </label>
-            <select
-              className="min-w-[200px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)] outline-none"
-              value={groupForm.targetId}
-              onChange={(event) => setGroupForm((prev) => ({ ...prev, targetId: event.target.value }))}
-            >
-              <option value="">-</option>
-              {targetOptions.groups.map((group) => (
-                <option key={group.id} value={group.id}>
-                  {group.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[var(--text-tertiary)]">
-              {t('admin.limitMbLabel')}
-            </label>
-            <input
-              type="number"
-              min={1}
-              disabled={groupForm.noLimit}
-              value={groupForm.limitMb}
-              onChange={(event) => setGroupForm((prev) => ({ ...prev, limitMb: event.target.value }))}
-              className="w-32 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)] outline-none disabled:opacity-50"
-            />
-          </div>
-          <label className="mb-2 flex items-center gap-2 text-sm text-[var(--text-secondary)]">
-            <input
-              type="checkbox"
-              checked={groupForm.noLimit}
-              onChange={(event) => setGroupForm((prev) => ({ ...prev, noLimit: event.target.checked }))}
-            />
-            {t('admin.noLimitLabel')}
-          </label>
-          <Button
-            type="button"
-            variant="primary"
-            loading={isSavingGroup}
-            disabled={!groupForm.targetId}
-            onClick={() => submitLimit('group', groupForm, setIsSavingGroup, () => setGroupForm(emptyForm))}
-          >
-            {t('admin.save')}
-          </Button>
-        </div>
-      </section>
+      <LimitSection kind="user" options={users} />
+      <LimitSection kind="group" options={groups} />
     </div>
   );
 }

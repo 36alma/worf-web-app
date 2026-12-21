@@ -74,27 +74,19 @@ export default function AppShell({children}: AppShellProps) {
     const status = groupPermissionsStatusById[groupId];
     if (status === 'loading' || status === 'loaded' || status === 'error') return;
 
-    let mounted = true;
-
+    // No "mounted" guard on purpose: the status write below re-runs this effect, which would drop the response and
+    // leave the group stuck in `loading`.
     const bootstrapGroupPermissions = async () => {
       setGroupPermissionsLoading(groupId, true);
       try {
         const permissions = await getGroupPermissions(groupId);
-        if (mounted) {
-          setGroupPermissions(groupId, permissions);
-        }
+        setGroupPermissions(groupId, permissions);
       } catch {
-        if (mounted) {
-          setGroupPermissionsError(groupId);
-        }
+        setGroupPermissionsError(groupId);
       }
     };
 
     void bootstrapGroupPermissions();
-
-    return () => {
-      mounted = false;
-    };
   }, [
     isPublicRoute,
     groupId,

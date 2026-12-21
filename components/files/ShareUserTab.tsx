@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { getUserGroups, getGroupMembers } from '@/lib/api/groups';
 import { canGrantShareFlags, type ShareFlagSet } from '@/lib/permissions/filesGuard';
+import type { ShareTargetUser } from '@/lib/api/files';
 import Button from '@/components/ui/Button';
 import { Switch } from '@/components/ui/Switch';
 
@@ -26,6 +27,8 @@ export interface ShareUserTabProps {
   isLoading: boolean;
   myFlags: ShareFlagSet;
   showCanUpload?: boolean;
+  /** File share targets (server-computed users + grantable maximum). When set, replaces the group → member pickers. */
+  targets?: ShareTargetUser[];
   isSharing: boolean;
   revokingUserId: string | null;
   onShare: (targetUserId: string, flags: ShareFlagSet) => Promise<void>;
@@ -53,7 +56,7 @@ function readMembers(payload: unknown): SelectableMember[] {
     .filter((v): v is SelectableMember => v !== null);
 }
 
-export default function ShareUserTab({ shares, isLoading, myFlags, showCanUpload, isSharing, revokingUserId, onShare, onRevoke }: ShareUserTabProps) {
+export default function ShareUserTab({ shares, isLoading, myFlags, showCanUpload, targets, isSharing, revokingUserId, onShare, onRevoke }: ShareUserTabProps) {
   const t = useTranslations('files');
   const [groups, setGroups] = useState<SelectableGroup[]>([]);
   const [selectedGroupId, setSelectedGroupId] = useState('');
@@ -62,6 +65,7 @@ export default function ShareUserTab({ shares, isLoading, myFlags, showCanUpload
   const [flags, setFlags] = useState<ShareFlagSet>({ can_view: true, can_download: true });
 
   useEffect(() => {
+    if (targets) return;
     getUserGroups().then((response) => {
       const source = (response as {data?: unknown}).data ?? response;
       const array = source && typeof source === 'object' ? (['group_users', 'groups', 'items', 'result'].map((k) => (source as Record<string, unknown>)[k]).find(Array.isArray) as unknown[] | undefined) : undefined;
@@ -70,21 +74,42 @@ export default function ShareUserTab({ shares, isLoading, myFlags, showCanUpload
         return { id: String(row.group_id ?? row.id ?? ''), name: String(row.group_name ?? row.name ?? '') };
       }).filter((g) => g.id));
     }).catch(() => setGroups([]));
-  }, []);
+  }, [targets]);
 
   useEffect(() => {
     setSelectedUserId('');
+    if (targets) return;
     if (!selectedGroupId) {
       setMembers([]);
       return;
     }
     getGroupMembers(selectedGroupId).then((response) => setMembers(readMembers(response))).catch(() => setMembers([]));
-  }, [selectedGroupId]);
+  }, [selectedGroupId, targets]);
 
+  // Encoded ids can differ per call: compare by id and by name, and trust the server's `already_shared` for targets.
   const alreadySharedIds = new Set(shares.map((s) => s.user_id));
+  const alreadySharedNames = new Set(shares.map((s) => s.user_name));
+  const selectedTarget = targets?.find((target) => target.user_id === selectedUserId);
+  const targetOptions = (targets ?? []).filter((target) => !target.already_shared);
+
+  const selectTargetUser = (userId: string) => {
+    setSelectedUserId(userId);
+    const target = targets?.find((item) => item.user_id === userId);
+    if (target) setFlags({ can_view: target.can_view, can_download: target.can_download });
+  };
 
   return (
     <div className="flex flex-col gap-4">
+      {targets ? (
+        <select value={selectedUserId} onChange={(e) => selectTargetUser(e.target.value)} className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)]">
+          <option value="">{t('share.user.selectUserPlaceholder')}</option>
+          {targetOptions.map((target) => (
+            <option key={target.user_id} value={target.user_id}>
+              {target.full_name ? `${target.full_name} (${target.username})` : target.username}
+            </option>
+          ))}
+        </select>
+      ) : (
       <div className="grid grid-cols-2 gap-2">
         <select value={selectedGroupId} onChange={(e) => setSelectedGroupId(e.target.value)} className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)]">
           <option value="">{t('share.user.selectGroupPlaceholder')}</option>
@@ -92,13 +117,14 @@ export default function ShareUserTab({ shares, isLoading, myFlags, showCanUpload
         </select>
         <select value={selectedUserId} onChange={(e) => setSelectedUserId(e.target.value)} disabled={!selectedGroupId} className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)] disabled:opacity-50">
           <option value="">{t('share.user.selectUserPlaceholder')}</option>
-          {members.filter((m) => !alreadySharedIds.has(m.id)).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+          {members.filter((m) => !alreadySharedIds.has(m.id) && !alreadySharedNames.has(m.name)).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
         </select>
       </div>
+      )}
 
       <div className="flex flex-wrap gap-3">
         {FLAG_KEYS.filter((key) => key !== 'can_upload' || showCanUpload).map((key) => {
-          const disabled = !canGrantShareFlags(myFlags, { [key]: true });
+          const disabled = !canGrantShareFlags(myFlags, { [key]: true }) || (selectedTarget !== undefined && key !== 'can_upload' && !selectedTarget[key]);
           return (
             <label key={key} className={`flex items-center gap-1.5 text-xs ${disabled ? 'opacity-40' : 'text-[var(--text-secondary)]'}`} title={disabled ? t('share.user.cannotGrant') : undefined}>
               <input

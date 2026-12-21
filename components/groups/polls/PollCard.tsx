@@ -14,7 +14,9 @@ export default function PollCard({groupId, poll}: {groupId: string; poll: PollSu
   return (
     <Link
       href={`/${locale}/groups/${encodeURIComponent(groupId)}/polls/${encodeURIComponent(poll.id)}`}
-      className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-4 py-3 transition-colors hover:bg-[var(--bg-hover)]"
+      className={`flex items-center justify-between gap-3 rounded-xl border bg-[var(--bg-surface)] px-4 py-3 transition-colors hover:bg-[var(--bg-hover)] ${
+        poll.status === 'ACTIVE' ? 'border-[var(--accent)]/40' : 'border-[var(--border-default)]'
+      }`}
     >
       <div className="min-w-0 space-y-1">
         <div className="truncate font-medium text-[var(--text-primary)]">{poll.question}</div>

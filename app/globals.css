@@ -2575,7 +2575,9 @@ div[style*='position: fixed'][style*='bottom'][style*='right'] {
 .auth-bg-gradient {
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse 50% 40% at 50% 45%, rgba(232, 89, 12, 0.05) 0%, transparent 70%);
+  background:
+    radial-gradient(ellipse 60% 50% at 50% 40%, rgba(232, 89, 12, 0.12) 0%, transparent 70%),
+    radial-gradient(ellipse 40% 35% at 85% 90%, rgba(232, 89, 12, 0.06) 0%, transparent 70%);
 }
 
 .auth-bg-grid {
@@ -2589,11 +2591,12 @@ div[style*='position: fixed'][style*='bottom'][style*='right'] {
   position: relative;
   z-index: 1;
   width: 100%;
-  max-width: 380px;
+  max-width: 420px;
   background: var(--bg-sidebar);
   border: 1px solid var(--border-subtle);
-  border-radius: 20px;
-  padding: 48px 40px 36px;
+  border-radius: 24px;
+  box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(232, 89, 12, 0.04);
+  padding: 56px 44px 44px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2618,10 +2621,10 @@ div[style*='position: fixed'][style*='bottom'][style*='right'] {
 }
 
 .auth-logo-icon {
-  width: 64px;
-  height: 64px;
-  border-radius: 16px;
-  background: rgba(232, 89, 12, 0.08);
+  width: 72px;
+  height: 72px;
+  border-radius: 20px;
+  background: linear-gradient(145deg, rgba(232, 89, 12, 0.18), rgba(232, 89, 12, 0.05));
   border: 1px solid rgba(232, 89, 12, 0.12);
   display: flex;
   align-items: center;
@@ -2645,10 +2648,10 @@ div[style*='position: fixed'][style*='bottom'][style*='right'] {
 }
 
 .auth-title {
-  font-size: 26px;
+  font-size: 30px;
   font-weight: 700;
   color: var(--text-primary);
-  letter-spacing: 0.05em;
+  letter-spacing: 0.08em;
   margin: 0 0 6px 0;
 }
 
@@ -2668,7 +2671,7 @@ div[style*='position: fixed'][style*='bottom'][style*='right'] {
 
 .auth-login-btn {
   width: 100%;
-  height: 48px;
+  height: 52px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2732,9 +2735,9 @@ div[style*='position: fixed'][style*='bottom'][style*='right'] {
 }
 
 .auth-info {
-  margin-top: 14px;
-  font-size: 12px;
-  color: var(--border-hover);
+  margin-top: 16px;
+  font-size: 13px;
+  color: var(--text-tertiary);
 }
 
 .auth-error {
@@ -2756,17 +2759,28 @@ div[style*='position: fixed'][style*='bottom'][style*='right'] {
   margin: 2px 0 0;
 }
 
-.auth-security {
+.auth-features {
+  position: relative;
+  z-index: 1;
+  list-style: none;
+  margin: 28px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.auth-features li {
   display: flex;
   align-items: center;
-  gap: 5px;
-  margin-top: 24px;
-  padding-top: 20px;
-  border-top: 1px solid var(--border-subtle);
-  width: 100%;
-  justify-content: center;
-  font-size: 11px;
-  color: var(--success);
+  gap: 10px;
+}
+
+.auth-features svg {
+  color: var(--accent);
+  flex-shrink: 0;
 }
 
 .auth-footer {

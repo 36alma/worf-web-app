@@ -15,7 +15,7 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core';
 import { File, Folder, FolderPlus, FolderUp, FileUp, Plus, Star } from 'lucide-react';
-import { LayoutGrid, List, ListChecks, RefreshCw, Search, X } from 'lucide-react';
+import { LayoutGrid, List, ListChecks, RefreshCw, Search, X, Users } from 'lucide-react';
 import { listFiles, getStorageUsage, requestDownload, buildDownloadUrl, deleteFile, renameFile, starFile, unstarFile, moveFile, type FileListItem } from '@/lib/api/files';
 import { listFolder, createFolder, deleteFolder, renameFolder, starFolder, unstarFolder, moveFolder } from '@/lib/api/folders';
 import { translateFileApiError } from '@/lib/i18n/files';
@@ -33,6 +33,7 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { Input } from '@/components/ui/Input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/Tabs';
 import FileTable from '@/components/files/FileTable';
+import { useFileGroupNames } from '@/components/files/useFileGroupNames';
 import FileGrid from '@/components/files/FileGrid';
 import BulkActionBar from '@/components/files/BulkActionBar';
 import UploadDialog, { validateAndEnqueueFiles } from '@/components/files/UploadDialog';
@@ -147,6 +148,9 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
   );
 
   const entries = useMemo<FsEntry[]>(() => [...toFolderEntries(subfolders), ...toFileEntries(files)], [subfolders, files]);
+  // Global (private) view only: which groups each of my files is shared with. Group view is already scoped to one group.
+  const ownFileIds = useMemo(() => files.filter((file) => file.is_owner).map((file) => file.id), [files]);
+  const groupsByFileId = useFileGroupNames(ownFileIds, mode === 'private');
   const fileEntries = useMemo(() => toFileEntries(files), [files]);
 
   const handleOpenFolder = (id: string) => {
@@ -526,6 +530,12 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
         </div>
         <div className="flex items-center gap-2">
           {mode === 'group' && (
+            <Button type="button" variant="secondary" onClick={() => router.push(`/${locale}${basePath}/shared`)}>
+              <Users size={16} strokeWidth={1.75} className="mr-1.5" />
+              {t('sharedWithMe.groupTitle')}
+            </Button>
+          )}
+          {mode === 'group' && (
             <Button type="button" variant="secondary" onClick={() => router.push(`/${locale}${basePath}/starred`)}>
               <Star size={16} strokeWidth={1.75} className="mr-1.5" />
               {t('subnav.starred')}
@@ -633,6 +643,7 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
               />
             ) : (
               <FileTable
+                groupsByFileId={mode === 'private' ? groupsByFileId : undefined}
                 entries={filteredEntries}
                 selectedIds={selectedIds}
                 onToggleSelect={handleToggleSelect}

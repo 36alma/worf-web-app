@@ -1,8 +1,9 @@
 'use client';
 
-import {ReactNode, useEffect} from 'react';
+import {ReactNode, useEffect, useRef} from 'react';
 import {useLocale} from 'next-intl';
 import {useParams, usePathname, useRouter} from 'next/navigation';
+import {usePageTransition} from '@/hooks/usePageTransition';
 import {getGroupPermissions} from '@/lib/api/permissions';
 import {normalizeGroupId} from '@/lib/utils/groupId';
 import {
@@ -22,6 +23,8 @@ export default function AppShell({children}: AppShellProps) {
   const params = useParams<{groupId?: string}>();
   const locale = useLocale();
   const router = useRouter();
+  const mainRef = useRef<HTMLElement>(null);
+  usePageTransition(mainRef, pathname);
   // Public routes: /auth/* (login/register flows) and /{locale}/shared/*
   // (the unauthenticated share-link landing page, Task 33) skip Header/
   // Sidebar chrome and the permission-guard effects below, which assume a
@@ -109,7 +112,7 @@ export default function AppShell({children}: AppShellProps) {
   // (Silent Policy) when access is denied. No redirect needed.
 
   if (isPublicRoute) {
-    return <main id="main-content" className="min-h-screen p-4 md:p-8">{children}</main>;
+    return <main ref={mainRef} id="main-content" className="min-h-screen p-4 md:p-8">{children}</main>;
   }
 
   const mustWaitForSystemPermission = Boolean(systemRequirement) && !isSystemPermissionsLoaded;
@@ -124,6 +127,7 @@ export default function AppShell({children}: AppShellProps) {
       <Header />
       <Sidebar />
       <main
+        ref={mainRef}
         id="main-content"
         className="main-content page-content"
       >

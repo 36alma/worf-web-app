@@ -19,7 +19,7 @@ const SelectTrigger = React.forwardRef<
     ref={ref}
     className={clsx(
       'flex h-9 w-full items-center justify-between gap-2 rounded-md border border-[var(--border-default)]',
-      'bg-[var(--bg-input)] px-3 py-2 text-sm text-[var(--text-primary)]',
+      'bg-[var(--bg-input)] px-3 py-2 text-left text-sm text-[var(--text-primary)]',
       'outline-none transition-colors duration-150',
       'focus-visible:border-[var(--border-focus)] focus-visible:ring-2 focus-visible:ring-accent/50',
       'disabled:cursor-not-allowed disabled:opacity-50',

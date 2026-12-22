@@ -13,11 +13,15 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useParams, usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ElementType } from 'react';
+import PopOnChange from '@/components/ui/PopOnChange';
 import { getUserGroups } from '@/lib/api/groups';
 import { getGroupPermissions } from '@/lib/api/permissions';
 import { usePendingPolls } from '@/hooks/usePendingPolls';
 import { usePendingWitnessMinutes } from '@/hooks/usePendingWitnessMinutes';
+import { useOpenGroup } from '@/hooks/useOpenGroup';
+import { GROUPS_CACHE_KEY, useGroupsChanged } from '@/hooks/useUserGroups';
 import { normalizeGroupId } from '@/lib/utils/groupId';
+import { parseUserGroups, type UserGroupSummary } from '@/lib/utils/userGroups';
 import {
   hasPermissionRequirement,
   navPermissionRequirements,
@@ -27,11 +31,7 @@ import {
 import { useAuthStore } from '@/lib/store/authStore';
 import { usePermissionStore } from '@/lib/store/permissionStore';
 import { useUiStore } from '@/lib/store/uiStore';
-
-export interface SidebarGroup {
-  id: string;
-  name: string;
-}
+import {focusWindow} from '@/lib/utils/focusWindow';
 
 const navIcons: Record<NavKey, ElementType> = {
   dashboard: Home,
@@ -50,67 +50,22 @@ const navIcons: Record<NavKey, ElementType> = {
 
 const navKeys: NavKey[] = ['dashboard', 'groups', 'tasks', 'minutes', 'polls', 'calendar', 'posts', 'files', 'roles', 'permissions', 'admin'];
 
-const readData = (payload: unknown): unknown => {
-  if (!payload || typeof payload !== 'object') {
-    return payload;
-  }
-
-  const candidate = payload as Record<string, unknown>;
-  if ('data' in candidate) {
-    return candidate.data;
-  }
-
-  return payload;
-};
-
-const findArrayValue = (source: unknown): unknown[] => {
-  if (Array.isArray(source)) {
-    return source;
-  }
-
-  if (!source || typeof source !== 'object') {
-    return [];
-  }
-
-  const objectValue = source as Record<string, unknown>;
-  const knownArray = ['group_users', 'groups', 'items', 'rows', 'result'].find((key) => Array.isArray(objectValue[key]));
-  if (knownArray) {
-    return objectValue[knownArray] as unknown[];
-  }
-
-  for (const value of Object.values(objectValue)) {
-    if (Array.isArray(value)) {
-      return value;
-    }
-  }
-
-  return [];
-};
-
-const normalizeGroups = (payload: unknown): SidebarGroup[] => {
-  const source = readData(payload);
-  const arrayValue = findArrayValue(source);
-
-  return arrayValue
-    .map((item) => {
-      if (!item || typeof item !== 'object') {
-        return null;
-      }
-
-      const row = item as Record<string, unknown>;
-      const rawId = String(row.group_id ?? row.id ?? '').trim();
-      const id = normalizeGroupId(rawId);
-      if (!id) {
-        return null;
-      }
-
-      return {
-        id,
-        name: String(row.group_name ?? row.name ?? id)
-      };
-    })
-    .filter((value): value is SidebarGroup => value !== null);
-};
+/** How many things wait for the user on that page; nothing when there are none. */
+function PendingCount({ count, label }: { count: number; label: string }) {
+  return (
+    <PopOnChange value={count} className="ml-auto">
+      {count > 0 && (
+        <span
+          className="inline-flex min-w-5 items-center justify-center rounded-full bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
+          aria-label={label}
+          title={label}
+        >
+          {count}
+        </span>
+      )}
+    </PopOnChange>
+  );
+}
 
 function SidebarContent({ isMobile }: { isMobile?: boolean }) {
   const t = useTranslations('nav');
@@ -134,7 +89,7 @@ function SidebarContent({ isMobile }: { isMobile?: boolean }) {
     setGroupPermissionsError
   } = usePermissionStore();
 
-  const [groups, setGroups] = useState<SidebarGroup[]>([]);
+  const [groups, setGroups] = useState<UserGroupSummary[]>([]);
   const [isGroupsLoaded, setIsGroupsLoaded] = useState(false);
   const [isGroupsLoadError, setIsGroupsLoadError] = useState(false);
   const [groupSectionOpen, setGroupSectionOpen] = useState(true);
@@ -149,17 +104,16 @@ function SidebarContent({ isMobile }: { isMobile?: boolean }) {
   }, [pathname, locale, groupId]);
 
   const loadGroups = useCallback(async () => {
-    const CACHE_KEY = 'worf_user_groups_cache';
     const CACHE_TIME = 60 * 60 * 1000; // 1 hour
 
     try {
       if (typeof window !== 'undefined') {
-        const cached = localStorage.getItem(CACHE_KEY);
+        const cached = localStorage.getItem(GROUPS_CACHE_KEY);
         if (cached) {
           try {
             const parsed = JSON.parse(cached);
             if (Date.now() - parsed.timestamp < CACHE_TIME) {
-              setGroups(normalizeGroups(parsed.data));
+              setGroups(parseUserGroups(parsed.data));
               setIsGroupsLoadError(false);
               setIsGroupsLoaded(true);
               return;
@@ -173,16 +127,15 @@ function SidebarContent({ isMobile }: { isMobile?: boolean }) {
       const response = await getUserGroups();
       
       if (typeof window !== 'undefined') {
-        localStorage.setItem(CACHE_KEY, JSON.stringify({
+        localStorage.setItem(GROUPS_CACHE_KEY, JSON.stringify({
           timestamp: Date.now(),
           data: response?.data
         }));
       }
 
-      setGroups(normalizeGroups(response?.data));
+      setGroups(parseUserGroups(response?.data));
       setIsGroupsLoadError(false);
     } catch {
-      setGroups([]);
       setIsGroupsLoadError(true);
     } finally {
       setIsGroupsLoaded(true);
@@ -192,17 +145,15 @@ function SidebarContent({ isMobile }: { isMobile?: boolean }) {
   useEffect(() => {
     void loadGroups();
   }, [loadGroups, pathname]);
-
-  useEffect(() => {
-    if (pathGroupId) {
-      const groupName = groups.find(g => g.id === pathGroupId)?.name;
-      if (pathGroupId !== selectedGroupId || (groupName && groupName !== selectedGroupName)) {
-        setSelectedGroupId(pathGroupId, groupName);
-      }
-    }
-  }, [pathGroupId, selectedGroupId, selectedGroupName, setSelectedGroupId, groups]);
+  useGroupsChanged(loadGroups);
+  // Once is enough: the desktop sidebar is there on a small screen too, only hidden.
+  useOpenGroup(isMobile ? '' : pathGroupId, isGroupsLoaded && !isGroupsLoadError ? groups : null);
 
   const activeGroupId = pathGroupId || selectedGroupId;
+  /** The same group in the list, where its id may be written differently (see `useOpenGroup`). */
+  const listedGroup =
+    groups.find((group) => group.id === activeGroupId) ??
+    (activeGroupId ? groups.find((group) => group.name === selectedGroupName) : undefined);
 
   // The minutes awaiting this user's witness vote, across all groups — the badge on the Minutes item. A count of
   // one record is enough (`total`), and it is re-read while moving around the minutes pages, where votes happen.
@@ -214,20 +165,9 @@ function SidebarContent({ isMobile }: { isMobile?: boolean }) {
 
   const { total: pendingPolls } = usePendingPolls({
     enabled: !!user,
-    groupName: activeGroupId ? groups.find((group) => group.id === activeGroupId)?.name ?? selectedGroupName ?? '' : '',
+    groupName: listedGroup?.name ?? (activeGroupId ? selectedGroupName : ''),
     refreshKey: pathname.includes('/polls') ? pathname : ''
   });
-
-  useEffect(() => {
-    if (!pathGroupId || !isGroupsLoaded || isGroupsLoadError) return;
-    const exists = groups.some((group) => group.id === pathGroupId);
-    if (!exists) {
-      // Silent Policy: if the group is no longer in the user's list,
-      // just clear the selected state. Do NOT redirect — that creates
-      // a redirect loop when combined with AppShell's permission guard.
-      setSelectedGroupId('');
-    }
-  }, [groups, isGroupsLoadError, isGroupsLoaded, pathGroupId, setSelectedGroupId]);
 
   useEffect(() => {
     // No "mounted" guard on purpose: writing the status to the store flips `groupPermissionsStatusById`, which
@@ -351,20 +291,19 @@ function SidebarContent({ isMobile }: { isMobile?: boolean }) {
           </div>
         )}
         <ScrollArea.Root className="min-h-0 flex-1 overflow-hidden">
-          <ScrollArea.Viewport className={`h-full p-[var(--sidebar-padding)] ${isMobile ? 'pb-2' : ''}`}>
+          {/* Radix lays the content out as a table (`!block`): a long group name would make it wider than the sidebar. */}
+          <ScrollArea.Viewport className={`h-full p-[var(--sidebar-padding)] [&>div]:!block ${isMobile ? 'pb-2' : ''}`}>
             <div className="space-y-6">
               {canOpenGroups && isGroupsLoaded && groups.length > 0 && (
                 <section>
                   <p className="mb-3 px-2 text-[11px] uppercase tracking-[0.05em] text-[var(--text-tertiary)]">{t('workspace')}</p>
                   <Collapsible.Root open={groupSectionOpen} onOpenChange={setGroupSectionOpen}>
                     <Collapsible.Content>
-                      <Select.Root value={activeGroupId || '__none__'} onValueChange={(value) => handleGroupSelect(value === '__none__' ? '' : value)}>
+                      <Select.Root value={listedGroup?.id || activeGroupId || '__none__'} onValueChange={(value) => handleGroupSelect(value === '__none__' ? '' : value)}>
                         <Select.Trigger className="workspace-select inline-flex h-[var(--input-height)] w-full items-center justify-between rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-input)] px-3 text-sm text-[var(--text-primary)] hover:border-[var(--border-hover)]">
                           <span className="truncate">
                             <Select.Value placeholder={groupsT('team_selector_placeholder')}>
-                              {activeGroupId
-                                ? groups.find((g) => g.id === activeGroupId)?.name || selectedGroupName || groupsT('team_selector_placeholder')
-                                : groupsT('team_selector_placeholder')}
+                              {listedGroup?.name || (activeGroupId && selectedGroupName) || groupsT('team_selector_placeholder')}
                             </Select.Value>
                           </span>
                           <Select.Icon className="ml-2 flex-shrink-0">
@@ -422,24 +361,8 @@ function SidebarContent({ isMobile }: { isMobile?: boolean }) {
                           >
                             <Icon size={18} strokeWidth={1.75} />
                             {t(key)}
-                            {key === 'polls' && pendingPolls > 0 && (
-                              <span
-                                className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
-                                aria-label={t('poll_pending')}
-                                title={t('poll_pending')}
-                              >
-                                {pendingPolls}
-                              </span>
-                            )}
-                            {key === 'minutes' && pendingMinutes > 0 && (
-                              <span
-                                className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
-                                aria-label={minutesT('list.awaiting_you')}
-                                title={minutesT('list.awaiting_you')}
-                              >
-                                {pendingMinutes}
-                              </span>
-                            )}
+                            {key === 'polls' && <PendingCount count={pendingPolls} label={t('poll_pending')} />}
+                            {key === 'minutes' && <PendingCount count={pendingMinutes} label={minutesT('list.awaiting_you')} />}
                           </Link>
                         </Tooltip.Trigger>
                         <Tooltip.Portal>
@@ -475,7 +398,10 @@ export default function Sidebar() {
       <Dialog.Root open={mobileSidebarOpen} onOpenChange={setSidebarOpen}>
         <Dialog.Portal>
           <Dialog.Overlay className="sidebar-overlay fixed inset-0 z-40 bg-black/55 lg:hidden" />
-          <Dialog.Content className="sidebar-sheet dialog-content fixed left-0 top-0 z-50 h-[100dvh] w-[min(88vw,var(--sidebar-width))] border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] lg:hidden">
+          <Dialog.Content
+            onOpenAutoFocus={focusWindow}
+            className="sidebar-sheet fixed left-0 top-0 z-50 h-[100dvh] w-[min(88vw,var(--sidebar-width))] border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] focus:outline-none lg:hidden"
+          >
             <Dialog.Title className="sr-only">Sidebar navigation</Dialog.Title>
             <SidebarContent isMobile />
           </Dialog.Content>

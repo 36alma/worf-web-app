@@ -3,6 +3,7 @@
 import {ReactNode, useEffect} from 'react';
 import {Toaster} from 'react-hot-toast';
 import {usePathname} from 'next/navigation';
+import NavigationProgress from '@/components/layout/NavigationProgress';
 import {getUserPermissions} from '@/lib/api/permissions';
 import {getCurrentUserProfile} from '@/lib/api/user';
 import {useAuthStore} from '@/lib/store/authStore';
@@ -71,6 +72,7 @@ export default function AppProviders({children}: {children: ReactNode}) {
 
   return (
     <>
+      <NavigationProgress />
       {children}
       <Toaster
         position="bottom-center"
@@ -83,7 +85,9 @@ export default function AppProviders({children}: {children: ReactNode}) {
             border: '1px solid var(--border-default)',
             borderLeft: '3px solid var(--info)',
             borderRadius: 'var(--radius-lg)'
-          }
+          },
+          success: {style: {borderLeft: '3px solid var(--success)'}},
+          error: {style: {borderLeft: '3px solid var(--error)'}}
         }}
       />
     </>

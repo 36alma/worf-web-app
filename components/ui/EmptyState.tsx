@@ -21,7 +21,7 @@ export default function EmptyState({
   return (
     <div
       className={cn(
-        'flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border text-center text-caption text-fg-muted',
+        'motion-fade-in flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border text-center text-sm text-fg-muted',
         compact ? 'min-h-[64px] px-3 py-4' : 'min-h-[160px] p-6',
         className
       )}

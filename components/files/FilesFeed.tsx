@@ -7,25 +7,31 @@ import toast from 'react-hot-toast';
 import {
   DndContext,
   DragOverlay,
-  PointerSensor,
+  MouseSensor,
   KeyboardSensor,
   useSensor,
   useSensors,
   type DragStartEvent,
   type DragEndEvent,
+  type DropAnimation,
 } from '@dnd-kit/core';
+import { CSS } from '@dnd-kit/utilities';
 import { File, Folder, FolderPlus, FolderUp, FileUp, Plus, Star } from 'lucide-react';
 import { LayoutGrid, List, ListChecks, RefreshCw, Search, X, Users } from 'lucide-react';
 import { listFiles, getStorageUsage, requestDownload, buildDownloadUrl, deleteFile, renameFile, starFile, unstarFile, moveFile, type FileListItem } from '@/lib/api/files';
 import { listFolder, createFolder, deleteFolder, renameFolder, starFolder, unstarFolder, moveFolder } from '@/lib/api/folders';
 import { translateFileApiError } from '@/lib/i18n/files';
 import { translateFolderApiError } from '@/lib/i18n/folders';
+import { cn } from '@/lib/utils/cn';
 import { getFileCategory, formatFileSize, type FileCategory } from '@/lib/utils/formatFiles';
 import { fromDataTransfer, fromFileList, summarizePending, type PendingUpload, type PendingUploadSummary } from '@/lib/utils/uploadTree';
 import { markForbidden, isForbidden } from '@/lib/permissions/filesGuard';
+import { useBusyKeys } from '@/hooks/useBusyKeys';
+import { useLingering } from '@/hooks/useLingering';
 import { usePagedDualList } from '@/hooks/usePagedDualList';
 import { useUploadQueue } from '@/hooks/useUploadQueue';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useTouchInput } from '@/hooks/useTouchInput';
 import Button from '@/components/ui/Button';
 import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '@/components/ui/ContextMenu';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/DropdownMenu';
@@ -48,19 +54,21 @@ import ShareModal from '@/components/files/ShareModal';
 import BulkShareDialog from '@/components/files/BulkShareDialog';
 import MoveToFolderDialog from '@/components/files/MoveToFolderDialog';
 import { buildEntryActions, isPreviewable } from '@/components/files/entryActions';
-import { selectionAfterClick, type ShortcutAction } from '@/components/files/selection';
+import type { ShortcutAction } from '@/components/files/selection';
+import { MOUSE_DRAG_PX, useEntrySelection } from '@/components/files/useEntrySelection';
 import { useFilesShortcuts } from '@/components/files/useFilesShortcuts';
-import { getEntryName, toFileEntries, toFolderEntries, type FileEntry, type FsEntry } from '@/components/files/entryTypes';
+import { useViewMode, type ViewMode } from '@/components/files/useViewMode';
+import { entryKey, getEntryName, toFileEntries, toFolderEntries, type FileEntry, type FsEntry } from '@/components/files/entryTypes';
 
 type CategoryFilter = FileCategory | 'all';
-type ViewMode = 'list' | 'grid';
 
-const VIEW_MODE_STORAGE_KEY = 'worf-files-view';
-
-/** Narrows an arbitrary localStorage value to a valid ViewMode, defaulting to 'list'. */
-function toViewMode(value: string | null): ViewMode {
-  return value === 'grid' ? 'grid' : 'list';
-}
+/** The category filters with the names of their labels. */
+const CATEGORY_TABS = [
+  ['all', 'all'],
+  ['document', 'documents'],
+  ['image', 'images'],
+  ['spreadsheet', 'spreadsheets'],
+] as const;
 
 export interface FilesFeedProps {
   mode: 'private' | 'group';
@@ -72,6 +80,17 @@ export interface FilesFeedProps {
 
 const PAGE_SIZE = 20;
 
+/** An entry dropped on a folder shrinks into it. By default it would fly back to its place, as if the move had failed. */
+const DROP_INTO_FOLDER: DropAnimation = {
+  duration: 160,
+  easing: 'ease-in',
+  sideEffects: null,
+  keyframes: ({ transform: { initial } }) => [
+    { opacity: 1, transform: CSS.Transform.toString(initial) },
+    { opacity: 0, transform: CSS.Transform.toString({ ...initial, scaleX: 0.5, scaleY: 0.5 }) },
+  ],
+};
+
 export default function FilesFeed({ mode, groupId, folderId = null, basePath }: FilesFeedProps) {
   const t = useTranslations('files');
   const tf = useTranslations('folders');
@@ -81,19 +100,12 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
 
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<CategoryFilter>('all');
-  // Initialized to the server-safe fallback ('list') unconditionally — reading
-  // localStorage inside the useState initializer would run on both server and
-  // client, and for any user whose stored preference differs from 'list' the
-  // client's first render would diverge from the server-rendered HTML,
-  // producing a hydration mismatch. The real value is applied client-only,
-  // post-mount, below.
-  const [view, setView] = useState<ViewMode>('list');
+  const [view, setView] = useViewMode();
   const isMobile = useMediaQuery('(max-width: 767px)');
-  // Touch devices get the background menu via the "New" button instead: Radix's
+  // Fingers get the background menu via the "New" button instead: Radix's
   // long-press on the outer trigger would also fire when pressing an entry.
-  const isCoarsePointer = useMediaQuery('(pointer: coarse)');
+  const isTouch = useTouchInput();
   const effectiveView: ViewMode = isMobile ? 'grid' : view;
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [isNewFolderOpen, setIsNewFolderOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<FsEntry | null>(null);
@@ -102,8 +114,13 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   const [previewFileId, setPreviewFileId] = useState<string | null>(null);
   const [shareTarget, setShareTarget] = useState<FsEntry | null>(null);
+  const shownShareTarget = useLingering(shareTarget);
   const [storageRefreshKey, setStorageRefreshKey] = useState(0);
   const [activeDragEntry, setActiveDragEntry] = useState<FsEntry | null>(null);
+  const [wasDroppedIntoFolder, setWasDroppedIntoFolder] = useState(false);
+  const { busyKeys, runBusy } = useBusyKeys();
+  /** Stars on their way to the server, by `entryKey`: shown at once, until the reloaded list is here. */
+  const [savingStars, setSavingStars] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [isBulkMoveOpen, setIsBulkMoveOpen] = useState(false);
   const [isBulkShareOpen, setIsBulkShareOpen] = useState(false);
   const [isBulkDeleteConfirmOpen, setIsBulkDeleteConfirmOpen] = useState(false);
@@ -111,11 +128,10 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const [uploadPreview, setUploadPreview] = useState<{ pending: PendingUpload[]; summary: PendingUploadSummary; freeBytes: number | null } | null>(null);
   const dragDepth = useRef(0);
-  /** Where Shift+click ranges start: the entry last selected without Shift. */
-  const selectionAnchor = useRef<string | null>(null);
 
+  // Not for fingers: those scroll the list, or select an entry by holding it.
   const dndSensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(MouseSensor, { activationConstraint: { distance: MOUSE_DRAG_PX } }),
     useSensor(KeyboardSensor)
   );
 
@@ -124,7 +140,9 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
     listB: files,
     totalA: subfolderTotal,
     totalB: fileTotal,
-    isLoading,
+    loadedCount,
+    isInitialLoading,
+    isLoadingMore,
     hasMore,
     loadMore,
     reset: refetch,
@@ -140,18 +158,25 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
         };
       } catch (error) {
         toast.error(translateFolderApiError(tf, error, 'errors.default'));
-        return { listA: [], listB: [], totalA: 0, totalB: 0 };
+        throw error;
       }
     },
     PAGE_SIZE,
     [mode, groupId, folderId]
   );
 
-  const entries = useMemo<FsEntry[]>(() => [...toFolderEntries(subfolders), ...toFileEntries(files)], [subfolders, files]);
+  const entries = useMemo<FsEntry[]>(
+    () =>
+      [...toFolderEntries(subfolders), ...toFileEntries(files)].map((entry) => {
+        const starred = savingStars.get(entryKey(entry));
+        return starred === undefined ? entry : { ...entry, is_starred: starred };
+      }),
+    [subfolders, files, savingStars]
+  );
   // Global (private) view only: which groups each of my files is shared with. Group view is already scoped to one group.
-  const ownFileIds = useMemo(() => files.filter((file) => file.is_owner).map((file) => file.id), [files]);
-  const groupsByFileId = useFileGroupNames(ownFileIds, mode === 'private');
   const fileEntries = useMemo(() => toFileEntries(files), [files]);
+  const ownFiles = useMemo(() => fileEntries.filter((entry) => entry.is_owner).map((entry) => ({ id: entry.id, key: entryKey(entry) })), [fileEntries]);
+  const groupsByFileId = useFileGroupNames(ownFiles, mode === 'private');
 
   const handleOpenFolder = (id: string) => {
     router.push(`/${locale}${basePath}/folder/${encodeURIComponent(id)}`);
@@ -168,7 +193,7 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
 
   const refreshFilesAndStorage = () => {
     setStorageRefreshKey((current) => current + 1);
-    refetch();
+    return refetch();
   };
 
   const uploadQueue = useUploadQueue({
@@ -178,28 +203,37 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
     onAllSettled: refreshFilesAndStorage,
   });
 
+  const query = search.trim().toLowerCase();
+  const listScope = `${loadedCount}|${category}|${query}`;
   const filteredEntries = useMemo(() => {
-    const query = search.trim().toLowerCase();
     return entries.filter((entry) => {
       if (entry.kind === 'folder') return !query || entry.name.toLowerCase().includes(query);
       if (category !== 'all' && getFileCategory(entry.mime_type) !== category) return false;
       if (query && !entry.original_name.toLowerCase().includes(query)) return false;
       return true;
     });
-  }, [entries, search, category]);
+  }, [entries, query, category]);
+
+  const selection = useEntrySelection(entries, filteredEntries);
+  const { selectedEntries, selectedIds } = selection;
+  const selectedFileEntries = useMemo(() => selectedEntries.filter((entry): entry is FileEntry => entry.kind === 'file'), [selectedEntries]);
 
   const handleToggleStar = async (entry: FsEntry) => {
-    const originalStarred = entry.is_starred;
-    // Optimistic flip (spec §3.5) — refetch() below re-syncs with the server either way.
+    const key = entryKey(entry);
+    if (savingStars.has(key)) return;
+    // Optimistic flip (spec §3.5) — the reload below re-syncs with the server either way.
+    setSavingStars((current) => new Map(current).set(key, !entry.is_starred));
     try {
       if (entry.kind === 'file') {
-        await (originalStarred ? unstarFile(entry.id) : starFile(entry.id));
+        await (entry.is_starred ? unstarFile(entry.id) : starFile(entry.id));
       } else {
-        await (originalStarred ? unstarFolder(entry.id) : starFolder(entry.id));
+        await (entry.is_starred ? unstarFolder(entry.id) : starFolder(entry.id));
       }
-      refetch();
+      await refetch();
     } catch (error) {
       toast.error(entry.kind === 'file' ? translateFileApiError(t, error, 'errors.default') : translateFolderApiError(tf, error, 'errors.default'));
+    } finally {
+      setSavingStars((current) => new Map([...current].filter(([saved]) => saved !== key)));
     }
   };
 
@@ -213,20 +247,22 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
     }
   };
 
-  const moveEntries = async (items: FsEntry[], targetFolderId: string | null) => {
-    const results = await Promise.allSettled(
-      items.map((item) => (item.kind === 'file' ? moveFile(item.id, targetFolderId) : moveFolder(item.id, targetFolderId)))
-    );
-    const succeeded = results.filter((result) => result.status === 'fulfilled').length;
-    const summary = t('bulk.moveSummary', { succeeded, total: results.length });
-    if (succeeded === results.length) toast.success(summary);
-    else toast.error(summary);
-    refetch();
-    setSelectedIds(new Set());
-  };
+  const moveEntries = (items: FsEntry[], targetFolderId: string | null) =>
+    runBusy(items.map(entryKey), async () => {
+      const results = await Promise.allSettled(
+        items.map((item) => (item.kind === 'file' ? moveFile(item.id, targetFolderId) : moveFolder(item.id, targetFolderId)))
+      );
+      const succeeded = results.filter((result) => result.status === 'fulfilled').length;
+      const summary = t('bulk.moveSummary', { succeeded, total: results.length });
+      if (succeeded === results.length) toast.success(summary);
+      else toast.error(summary);
+      selection.clear();
+      await refetch();
+    });
 
   const handleDragStart = (event: DragStartEvent) => {
     setActiveDragEntry((event.active.data.current as { entry?: FsEntry } | undefined)?.entry ?? null);
+    setWasDroppedIntoFolder(false);
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -237,14 +273,10 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
     const targetFolderId = (over.data.current as { folderId?: string | null } | undefined)?.folderId;
     if (targetFolderId === undefined) return;
     if (draggedEntry.kind === 'folder' && draggedEntry.id === targetFolderId) return;
-    const items = selectedIds.has(draggedEntry.id) && selectedIds.size > 1
-      ? entries.filter((entry) => selectedIds.has(entry.id))
-      : [draggedEntry];
+    const items = selectedIds.has(draggedEntry.id) ? selectedEntries : [draggedEntry];
+    setWasDroppedIntoFolder(true);
     void moveEntries(items, targetFolderId);
   };
-
-  const selectedEntries = useMemo(() => entries.filter((entry) => selectedIds.has(entry.id)), [entries, selectedIds]);
-  const selectedFileEntries = useMemo(() => selectedEntries.filter((entry): entry is FileEntry => entry.kind === 'file'), [selectedEntries]);
 
   const handleBulkDownload = async () => {
     setIsBulkBusy(true);
@@ -258,16 +290,18 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
   const handleBulkDeleteConfirm = async () => {
     setIsBulkBusy(true);
     try {
-      const results = await Promise.allSettled(
-        selectedEntries.map((entry) => (entry.kind === 'file' ? deleteFile(entry.id) : deleteFolder(entry.id)))
-      );
-      const succeeded = results.filter((result) => result.status === 'fulfilled').length;
-      const summary = t('bulk.deleteSummary', { succeeded, total: results.length });
-      if (succeeded === results.length) toast.success(summary);
-      else toast.error(summary);
-      setIsBulkDeleteConfirmOpen(false);
-      setSelectedIds(new Set());
-      refreshFilesAndStorage();
+      await runBusy(selectedEntries.map(entryKey), async () => {
+        const results = await Promise.allSettled(
+          selectedEntries.map((entry) => (entry.kind === 'file' ? deleteFile(entry.id) : deleteFolder(entry.id)))
+        );
+        const succeeded = results.filter((result) => result.status === 'fulfilled').length;
+        const summary = t('bulk.deleteSummary', { succeeded, total: results.length });
+        if (succeeded === results.length) toast.success(summary);
+        else toast.error(summary);
+        setIsBulkDeleteConfirmOpen(false);
+        selection.clear();
+        await refreshFilesAndStorage();
+      });
     } finally {
       setIsBulkBusy(false);
     }
@@ -286,7 +320,7 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
         await renameFolder(renameTarget.id, name);
       }
       toast.success(t('toasts.renameSuccess'));
-      refetch();
+      void refetch();
     } catch (error) {
       toast.error(renameTarget.kind === 'file' ? translateFileApiError(t, error, 'errors.default') : translateFolderApiError(tf, error, 'errors.default'));
       throw error;
@@ -295,19 +329,20 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
 
   const handleDeleteConfirm = async () => {
     if (!deleteTarget) return;
-    try {
-      if (deleteTarget.kind === 'file') {
-        await deleteFile(deleteTarget.id);
-        toast.success(t('toasts.deleteSuccess'));
-      } else {
-        await deleteFolder(deleteTarget.id);
-        toast.success(tf('toasts.deleteSuccess'));
+    await runBusy([entryKey(deleteTarget)], async () => {
+      try {
+        if (deleteTarget.kind === 'file') {
+          await deleteFile(deleteTarget.id);
+          toast.success(t('toasts.deleteSuccess'));
+        } else {
+          await deleteFolder(deleteTarget.id);
+          toast.success(tf('toasts.deleteSuccess'));
+        }
+        await refreshFilesAndStorage();
+      } catch (error) {
+        toast.error(deleteTarget.kind === 'file' ? translateFileApiError(t, error, 'errors.default') : translateFolderApiError(tf, error, 'errors.default'));
       }
-      setDeleteTarget(null);
-      refreshFilesAndStorage();
-    } catch (error) {
-      toast.error(deleteTarget.kind === 'file' ? translateFileApiError(t, error, 'errors.default') : translateFolderApiError(tf, error, 'errors.default'));
-    }
+    });
   };
 
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -337,7 +372,7 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
     } catch (error) {
       toast.error(translateFolderApiError(tf, error, 'errors.default'));
     }
-    refetch();
+    void refetch();
   };
 
   // Folder uploads can be large, so they get a confirmation step showing
@@ -417,44 +452,16 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  const handleToggleSelect = (entry: FsEntry) => {
-    selectionAnchor.current = entry.id;
-    setSelectedIds((current) => toggleSet(current, entry.id));
-  };
-
-  // Ctrl/Cmd+click toggles one entry, Shift+click selects a range — instead of opening it.
-  const handleModifierClickCapture = (event: React.MouseEvent<HTMLElement>) => {
-    if (!event.shiftKey && !event.ctrlKey && !event.metaKey) return;
-    const row = (event.target as HTMLElement).closest<HTMLElement>('[data-entry-id]');
-    const targetId = row?.dataset.entryId;
-    if (!targetId) return;
-    event.preventDefault();
-    event.stopPropagation();
-    window.getSelection()?.removeAllRanges();
-    const orderedIds = filteredEntries.map((entry) => entry.id);
-    setSelectedIds((current) =>
-      selectionAfterClick({
-        current,
-        orderedIds,
-        anchorId: selectionAnchor.current,
-        targetId,
-        shift: event.shiftKey,
-        toggle: event.ctrlKey || event.metaKey,
-      })
-    );
-    if (!event.shiftKey) selectionAnchor.current = targetId;
-  };
-
   // Keyboard shortcuts only trigger actions that already exist (bulk/single delete, rename, open),
   // and only when the action is allowed for every affected entry — same rule as the menus.
   const handleShortcut = (action: ShortcutAction) => {
     const scopeOf = (entry: FsEntry) => (entry.kind === 'file' ? 'file' : 'folder');
     if (action === 'selectAll') {
-      setSelectedIds(new Set(filteredEntries.map((entry) => entry.id)));
+      selection.selectAll();
       return;
     }
     if (action === 'clear') {
-      setSelectedIds(new Set());
+      selection.clear();
       return;
     }
     if (action === 'delete') {
@@ -479,7 +486,7 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
     try {
       await createFolder({ name, scope: mode, group_id: mode === 'group' ? groupId : undefined, parent_folder_id: folderId });
       toast.success(tf('toasts.createSuccess'));
-      refetch();
+      void refetch();
     } catch (error) {
       toast.error(translateFolderApiError(tf, error, 'errors.default'));
       throw error;
@@ -500,6 +507,7 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
       onDownload: (target) => void handleDownload(target),
       onRename: (target) => setRenameTarget(target),
       onToggleStar: (target) => void handleToggleStar(target),
+      onSelect: selectedIds.has(entry.id) ? undefined : selection.toggle,
       onDelete: (target) => setDeleteTarget(target),
     });
 
@@ -523,51 +531,50 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
           </div>
         </div>
       )}
-      <div className="flex items-center justify-between">
-        <div className="min-w-0">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="min-w-0 flex-1">
           <h1 className="text-lg font-semibold text-[var(--text-primary)]">{title}</h1>
           <FilesBreadcrumb folderId={folderId} basePath={basePath} />
         </div>
-        <div className="flex items-center gap-2">
-          {mode === 'group' && (
-            <Button type="button" variant="secondary" onClick={() => router.push(`/${locale}${basePath}/shared`)}>
+        {/* On phones these two get a line of their own, below the title and "New". */}
+        {mode === 'group' && (
+          <div className="flex flex-wrap gap-2 max-sm:order-last max-sm:w-full">
+            <Button type="button" variant="secondary" className="max-sm:flex-auto" onClick={() => router.push(`/${locale}${basePath}/shared`)}>
               <Users size={16} strokeWidth={1.75} className="mr-1.5" />
               {t('sharedWithMe.groupTitle')}
             </Button>
-          )}
-          {mode === 'group' && (
-            <Button type="button" variant="secondary" onClick={() => router.push(`/${locale}${basePath}/starred`)}>
+            <Button type="button" variant="secondary" className="max-sm:flex-auto" onClick={() => router.push(`/${locale}${basePath}/starred`)}>
               <Star size={16} strokeWidth={1.75} className="mr-1.5" />
               {t('subnav.starred')}
             </Button>
-          )}
-          <input
-            ref={folderInputRef}
-            type="file"
-            multiple
-            // webkitdirectory isn't in React's typings; it makes the picker select a whole folder.
-            {...({ webkitdirectory: '' } as Record<string, string>)}
-            onChange={handleFolderPicked}
-            className="hidden"
-          />
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button type="button" variant="primary">
-                <Plus size={16} strokeWidth={1.75} className="mr-1.5" />
-                {t('newMenu.trigger')}
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {newActions.map(({ key, icon: Icon, label, shortcut, onSelect }) => (
-                <DropdownMenuItem key={key} onSelect={onSelect}>
-                  <Icon size={16} strokeWidth={1.75} />
-                  {label}
-                  <span className="ml-auto pl-6 text-xs text-[var(--text-tertiary)]">{shortcut}</span>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+          </div>
+        )}
+        <input
+          ref={folderInputRef}
+          type="file"
+          multiple
+          // webkitdirectory isn't in React's typings; it makes the picker select a whole folder.
+          {...({ webkitdirectory: '' } as Record<string, string>)}
+          onChange={handleFolderPicked}
+          className="hidden"
+        />
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="primary">
+              <Plus size={16} strokeWidth={1.75} className="mr-1.5" />
+              {t('newMenu.trigger')}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {newActions.map(({ key, icon: Icon, label, shortcut, onSelect }) => (
+              <DropdownMenuItem key={key} onSelect={onSelect}>
+                <Icon size={16} strokeWidth={1.75} />
+                {label}
+                <span className="ml-auto pl-6 text-xs text-[var(--text-tertiary)]">{shortcut}</span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       <div className="max-w-xs">
@@ -580,12 +587,13 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
           <Input type="text" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t('toolbar.searchPlaceholder')} className="pl-8" />
         </div>
         <div className="flex items-center gap-2">
-          <Tabs value={category} onValueChange={(value) => setCategory(value as CategoryFilter)}>
-            <TabsList>
-              <TabsTrigger value="all">{t('toolbar.filters.all')}</TabsTrigger>
-              <TabsTrigger value="document">{t('toolbar.filters.documents')}</TabsTrigger>
-              <TabsTrigger value="image">{t('toolbar.filters.images')}</TabsTrigger>
-              <TabsTrigger value="spreadsheet">{t('toolbar.filters.spreadsheets')}</TabsTrigger>
+          <Tabs value={category} onValueChange={(value) => setCategory(value as CategoryFilter)} className="min-w-0 max-sm:flex-1">
+            <TabsList className="max-sm:w-full max-sm:gap-0.5">
+              {CATEGORY_TABS.map(([value, label]) => (
+                <TabsTrigger key={value} value={value} className="max-sm:flex-auto max-sm:px-1 max-sm:text-[13px]">
+                  {t(`toolbar.filters.${label}`)}
+                </TabsTrigger>
+              ))}
             </TabsList>
           </Tabs>
           {!isMobile && (
@@ -623,9 +631,10 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
       {/* Right-clicking empty space in the listing opens this menu; entries have
           their own context menus, which preventDefault so this one stays closed. */}
       <ContextMenu>
-        <ContextMenuTrigger asChild disabled={isCoarsePointer}>
-          <div className="min-h-[50vh] space-y-4" onClickCapture={handleModifierClickCapture}>
-            {isLoading && entries.length === 0 ? (
+        <ContextMenuTrigger asChild disabled={isTouch}>
+          {/* While something is selected, there is room below the list for the bar that floats over it. */}
+          <div className={cn('min-h-[50vh] space-y-4', selectedIds.size > 0 && 'pb-20')} {...selection.handlers}>
+            {isInitialLoading ? (
               <div className="space-y-2">
                 <div className="h-10 w-full animate-pulse rounded-lg bg-[var(--bg-elevated)]" />
                 <div className="h-10 w-full animate-pulse rounded-lg bg-[var(--bg-elevated)]" />
@@ -634,8 +643,10 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
             ) : effectiveView === 'grid' ? (
               <FileGrid
                 entries={filteredEntries}
+                scope={listScope}
+                busyKeys={busyKeys}
                 selectedIds={selectedIds}
-                onToggleSelect={handleToggleSelect}
+                onToggleSelect={selection.toggle}
                 onOpenFile={handleOpenFile}
                 onOpenFolder={handleOpenFolder}
                 onToggleStar={handleToggleStar}
@@ -645,8 +656,10 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
               <FileTable
                 groupsByFileId={mode === 'private' ? groupsByFileId : undefined}
                 entries={filteredEntries}
+                scope={listScope}
+                busyKeys={busyKeys}
                 selectedIds={selectedIds}
-                onToggleSelect={handleToggleSelect}
+                onToggleSelect={selection.toggle}
                 onOpenFile={handleOpenFile}
                 onOpenFolder={handleOpenFolder}
                 onToggleStar={handleToggleStar}
@@ -654,9 +667,9 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
               />
             )}
 
-            {!isLoading && hasMore && (
+            {hasMore && (
               <div className="flex justify-center">
-                <Button type="button" variant="secondary" onClick={loadMore}>
+                <Button type="button" variant="secondary" loading={isLoadingMore} onClick={loadMore}>
                   {t('table.loadMore')}
                 </Button>
               </div>
@@ -672,18 +685,18 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
             </ContextMenuItem>
           ))}
           <ContextMenuSeparator />
-          <ContextMenuItem onSelect={refreshFilesAndStorage}>
+          <ContextMenuItem onSelect={() => void refreshFilesAndStorage()}>
             <RefreshCw size={16} strokeWidth={1.75} />
             {t('newMenu.refresh')}
           </ContextMenuItem>
           {filteredEntries.length > 0 && (
-            <ContextMenuItem onSelect={() => setSelectedIds(new Set(filteredEntries.map((entry) => entry.id)))}>
+            <ContextMenuItem onSelect={selection.selectAll}>
               <ListChecks size={16} strokeWidth={1.75} />
               {t('newMenu.selectAll')}
             </ContextMenuItem>
           )}
           {selectedIds.size > 0 && (
-            <ContextMenuItem onSelect={() => setSelectedIds(new Set())}>
+            <ContextMenuItem onSelect={selection.clear}>
               <X size={16} strokeWidth={1.75} />
               {t('bulk.clear')}
             </ContextMenuItem>
@@ -700,14 +713,14 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
       <FileDetailSheet
         fileId={selectedFileId}
         onClose={() => setSelectedFileId(null)}
-        onDeleted={() => { setSelectedFileId(null); refreshFilesAndStorage(); }}
+        onDeleted={() => { setSelectedFileId(null); void refreshFilesAndStorage(); }}
         onChanged={refetch}
         onPreview={setPreviewFileId}
       />
       <FolderDetailSheet
         folderId={selectedFolderId}
         onClose={() => setSelectedFolderId(null)}
-        onDeleted={() => { setSelectedFolderId(null); refreshFilesAndStorage(); }}
+        onDeleted={() => { setSelectedFolderId(null); void refreshFilesAndStorage(); }}
         onChanged={refetch}
       />
       <PreviewModal
@@ -718,12 +731,12 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
         onOpenDetails={(fileId) => { setPreviewFileId(null); setSelectedFileId(fileId); }}
       />
 
-      {shareTarget && (
+      {shownShareTarget && (
         <ShareModal
           open={shareTarget !== null}
-          kind={shareTarget.kind}
-          entityId={shareTarget.id}
-          isOwner={shareTarget.is_owner}
+          kind={shownShareTarget.kind}
+          entityId={shownShareTarget.id}
+          isOwner={shownShareTarget.is_owner}
           onClose={() => setShareTarget(null)}
         />
       )}
@@ -763,7 +776,7 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
         onDeleteAll={() => setIsBulkDeleteConfirmOpen(true)}
         onShareAll={() => setIsBulkShareOpen(true)}
         onMoveAll={() => setIsBulkMoveOpen(true)}
-        onClear={() => setSelectedIds(new Set())}
+        onClear={selection.clear}
         isBusy={isBulkBusy}
       />
       <MoveToFolderDialog
@@ -778,7 +791,7 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
         open={isBulkShareOpen}
         fileIds={selectedFileEntries.map((entry) => entry.id)}
         onClose={() => setIsBulkShareOpen(false)}
-        onShared={() => setSelectedIds(new Set())}
+        onShared={selection.clear}
       />
       <ConfirmDialog
         open={isBulkDeleteConfirmOpen}
@@ -788,7 +801,7 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
         onConfirm={() => void handleBulkDeleteConfirm()}
       />
     </section>
-    <DragOverlay>
+    <DragOverlay dropAnimation={wasDroppedIntoFolder ? DROP_INTO_FOLDER : undefined}>
       {activeDragEntry && (
         <div className="flex items-center gap-2 rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text-primary)] shadow-lg">
           {activeDragEntry.kind === 'folder' ? (
@@ -802,11 +815,4 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
     </DragOverlay>
     </DndContext>
   );
-}
-
-function toggleSet(current: Set<string>, id: string): Set<string> {
-  const next = new Set(current);
-  if (next.has(id)) next.delete(id);
-  else next.add(id);
-  return next;
 }

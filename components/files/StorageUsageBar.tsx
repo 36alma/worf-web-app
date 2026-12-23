@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import * as Progress from '@radix-ui/react-progress';
-import { getStorageUsage, type FileScope } from '@/lib/api/files';
+import { getStorageUsage, type FileScope, type StorageUsageResponse } from '@/lib/api/files';
 import { formatFileSize } from '@/lib/utils/formatFiles';
 
 export interface StorageUsageBarProps {
@@ -25,36 +25,29 @@ function barColor(percent: number): string {
 
 export default function StorageUsageBar({ scope, groupId, refreshKey }: StorageUsageBarProps) {
   const t = useTranslations('files');
-  const [usedBytes, setUsedBytes] = useState<number | null>(null);
-  const [limitBytes, setLimitBytes] = useState<number | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const owner = `${scope}|${groupId ?? ''}`;
+  /** `usage` is null when the first answer for `owner` was an error. */
+  const [answer, setAnswer] = useState<{ owner: string; usage: StorageUsageResponse | null } | null>(null);
 
   useEffect(() => {
     let mounted = true;
-    setIsLoading(true);
     getStorageUsage(scope, scope === 'group' ? groupId : undefined)
-      .then((response) => {
-        if (!mounted) return;
-        setUsedBytes(response.data.used_bytes);
-        setLimitBytes(response.data.limit_bytes);
-      })
-      .catch(() => {
-        if (mounted) {
-          setUsedBytes(null);
-          setLimitBytes(null);
-        }
-      })
-      .finally(() => {
-        if (mounted) setIsLoading(false);
+      .then(({ data }) => data, () => null)
+      .then((usage) => {
+        // A failed refresh leaves the last known numbers in place.
+        if (mounted) setAnswer((shown) => (usage || shown?.owner !== owner ? { owner, usage } : shown));
       });
     return () => {
       mounted = false;
     };
-  }, [scope, groupId, refreshKey]);
+  }, [scope, groupId, owner, refreshKey]);
 
-  if (isLoading || usedBytes === null) {
+  // Only before the first answer: a refresh keeps the bar, so it can slide to its new length.
+  if (answer?.owner !== owner) {
     return <div className="h-8 w-full animate-pulse rounded-lg bg-[var(--bg-elevated)]" />;
   }
+  if (!answer.usage) return null;
+  const { used_bytes: usedBytes, limit_bytes: limitBytes } = answer.usage;
 
   if (limitBytes === null) {
     return (

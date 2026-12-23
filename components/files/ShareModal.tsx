@@ -1,12 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import toast from 'react-hot-toast';
-import * as Tabs from '@radix-ui/react-tabs';
-import clsx from 'clsx';
 import { Link2, Share2, Users } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Tabs';
+import { useReloadable } from '@/hooks/useReloadable';
 import {
   listGroupShares, shareWithGroup, revokeGroupShare,
   listUserShares, shareWithUser, revokeUserShare,
@@ -21,8 +21,8 @@ import { getUserGroups } from '@/lib/api/groups';
 import { translateFileApiError } from '@/lib/i18n/files';
 import { translateFolderApiError } from '@/lib/i18n/folders';
 import type { ShareFlagSet } from '@/lib/permissions/filesGuard';
-import ShareGroupTab from './ShareGroupTab';
-import ShareUserTab from './ShareUserTab';
+import ShareGroupTab, { type SelectableGroup, type ShareGroupEntry } from './ShareGroupTab';
+import ShareUserTab, { type ShareUserEntry } from './ShareUserTab';
 import SharePublicLinkTab from './SharePublicLinkTab';
 
 export interface ShareModalProps {
@@ -33,178 +33,141 @@ export interface ShareModalProps {
   onClose: () => void;
 }
 
+interface LoadedShares {
+  groupShares: ShareGroupEntry[];
+  userShares: ShareUserEntry[];
+  userGroups: SelectableGroup[];
+  // File-only: server-computed share targets. Stays undefined (→ legacy pickers) if the endpoints are unavailable.
+  groupTargets?: ShareTargetGroup[];
+  userTargets?: ShareTargetUser[];
+}
+
+const NO_SHARES: LoadedShares = { groupShares: [], userShares: [], userGroups: [] };
+
+const readGroups = (response: unknown): SelectableGroup[] => {
+  const source = (response as {data?: unknown}).data ?? response;
+  const array = source && typeof source === 'object' ? (['group_users', 'groups', 'items', 'result'].map((k) => (source as Record<string, unknown>)[k]).find(Array.isArray) as unknown[] | undefined) : undefined;
+  return (array ?? []).map((item) => {
+    const row = item as Record<string, unknown>;
+    return { id: String(row.group_id ?? row.id ?? ''), name: String(row.group_name ?? row.name ?? '') };
+  }).filter((g) => g.id);
+};
+
 export default function ShareModal({ open, kind, entityId, isOwner, onClose }: ShareModalProps) {
   const t = useTranslations('files');
   const tf = useTranslations('folders');
-  const [activeTab, setActiveTab] = useState('users');
 
-  const [groupShares, setGroupShares] = useState<Array<{ group_id: string; group_name: string }>>([]);
-  const [userShares, setUserShares] = useState<Array<{ user_id: string; user_name: string; can_view: boolean; can_download: boolean; can_upload?: boolean; can_edit: boolean; can_delete: boolean; can_share: boolean }>>([]);
-  const [userGroups, setUserGroups] = useState<Array<{ id: string; name: string }>>([]);
-  // File-only: server-computed share targets. Stays undefined (→ legacy pickers) if the endpoints are unavailable.
-  const [groupTargets, setGroupTargets] = useState<ShareTargetGroup[] | undefined>();
-  const [userTargets, setUserTargets] = useState<ShareTargetUser[] | undefined>();
-  const [isLoadingShares, setIsLoadingShares] = useState(false);
+  return (
+    <Modal open={open} title={kind === 'file' ? t('share.modalTitle') : tf('share.modalTitle')} onClose={onClose}>
+      <ShareTabs kind={kind} entityId={entityId} isOwner={isOwner} />
+    </Modal>
+  );
+}
+
+/** Only there while the window is open, so every opening starts from what the server says. */
+function ShareTabs({ kind, entityId, isOwner }: Pick<ShareModalProps, 'kind' | 'entityId' | 'isOwner'>) {
+  const t = useTranslations('files');
+  const tf = useTranslations('folders');
+  const [activeTab, setActiveTab] = useState('users');
   const [isSharing, setIsSharing] = useState(false);
-  const [revokingGroupId, setRevokingGroupId] = useState<string | null>(null);
-  const [revokingUserId, setRevokingUserId] = useState<string | null>(null);
 
   const translateError = useCallback((error: unknown) => (kind === 'file' ? translateFileApiError(t, error, 'errors.default') : translateFolderApiError(tf, error, 'errors.default')), [kind, t, tf]);
 
-  const loadShares = useCallback(async () => {
-    if (!open) return;
-    setIsLoadingShares(true);
+  const load = useCallback(async (): Promise<LoadedShares> => {
     try {
-      if (kind === 'file') {
-        const [gt, ut] = await Promise.allSettled([getShareGroupTargets(entityId), getShareUserTargets(entityId)]);
-        setGroupTargets(gt.status === 'fulfilled' ? gt.value.data.groups : undefined);
-        setUserTargets(ut.status === 'fulfilled' ? ut.value.data.users : undefined);
-      }
-      const [groupResponse, userResponse, groupsResponse] = await Promise.all([
-        kind === 'file' ? listGroupShares(entityId) : listFolderGroupShares(entityId),
-        kind === 'file' ? listUserShares(entityId) : listFolderUserShares(entityId),
-        getUserGroups(),
+      const [groupTargets, userTargets, groupShares, userShares, userGroups] = await Promise.all([
+        kind === 'file' ? getShareGroupTargets(entityId).then((response) => response.data.groups, () => undefined) : undefined,
+        kind === 'file' ? getShareUserTargets(entityId).then((response) => response.data.users, () => undefined) : undefined,
+        (kind === 'file' ? listGroupShares(entityId) : listFolderGroupShares(entityId)).then((response) => response.data.groups),
+        (kind === 'file' ? listUserShares(entityId) : listFolderUserShares(entityId)).then((response) => response.data.users),
+        getUserGroups().then(readGroups),
       ]);
-      setGroupShares(groupResponse.data.groups);
-      setUserShares(userResponse.data.users);
-      const source = (groupsResponse as {data?: unknown}).data ?? groupsResponse;
-      const array = source && typeof source === 'object' ? (['group_users', 'groups', 'items', 'result'].map((k) => (source as Record<string, unknown>)[k]).find(Array.isArray) as unknown[] | undefined) : undefined;
-      setUserGroups((array ?? []).map((item) => {
-        const row = item as Record<string, unknown>;
-        return { id: String(row.group_id ?? row.id ?? ''), name: String(row.group_name ?? row.name ?? '') };
-      }).filter((g) => g.id));
+      return { groupTargets, userTargets, groupShares, userShares, userGroups };
     } catch (error) {
       toast.error(translateError(error));
-    } finally {
-      setIsLoadingShares(false);
+      throw error;
     }
-  }, [open, kind, entityId, translateError]);
-
-  useEffect(() => {
-    void loadShares();
-  }, [loadShares]);
+  }, [kind, entityId, translateError]);
+  const { data, isInitialLoading, reload } = useReloadable(load, `${kind}|${entityId}`);
+  const { groupShares, userShares, userGroups, groupTargets, userTargets } = data ?? NO_SHARES;
 
   const myFlags: ShareFlagSet = isOwner
     ? { can_view: true, can_download: true, can_upload: true, can_edit: true, can_delete: true, can_share: true }
     : { can_view: true, can_download: true };
 
-  const handleShareGroup = async (groupId: string, canUpload: boolean, flags?: ShareFlagSet) => {
+  /** Whether it was shared: a failed attempt keeps the choices in the form. */
+  const share = async (request: () => Promise<unknown>): Promise<boolean> => {
     setIsSharing(true);
     try {
-      if (kind === 'file') await shareWithGroup(entityId, groupId, flags);
-      else await shareFolderWithGroup(entityId, groupId, { can_upload: canUpload });
+      await request();
       toast.success(kind === 'file' ? t('toasts.shareSuccess') : tf('toasts.shareSuccess'));
-      await loadShares();
+      await reload();
+      return true;
     } catch (error) {
       toast.error(translateError(error));
+      return false;
     } finally {
       setIsSharing(false);
     }
   };
 
-  const handleRevokeGroup = async (groupId: string) => {
-    setRevokingGroupId(groupId);
+  const revoke = async (request: () => Promise<unknown>) => {
     try {
-      if (kind === 'file') await revokeGroupShare(entityId, groupId);
-      else await revokeFolderGroupShare(entityId, groupId);
+      await request();
       toast.success(kind === 'file' ? t('toasts.revokeSuccess') : tf('toasts.revokeSuccess'));
-      await loadShares();
     } catch (error) {
       toast.error(translateError(error));
-      // The share may already be gone (404) or the list stale: resync instead of leaving a dead row.
-      await loadShares();
-    } finally {
-      setRevokingGroupId(null);
     }
-  };
-
-  const handleShareUser = async (targetUserId: string, flags: ShareFlagSet) => {
-    setIsSharing(true);
-    try {
-      if (kind === 'file') await shareWithUser(entityId, targetUserId, flags);
-      else await shareFolderWithUser(entityId, targetUserId, flags);
-      toast.success(kind === 'file' ? t('toasts.shareSuccess') : tf('toasts.shareSuccess'));
-      await loadShares();
-    } catch (error) {
-      toast.error(translateError(error));
-    } finally {
-      setIsSharing(false);
-    }
-  };
-
-  const handleRevokeUser = async (targetUserId: string) => {
-    setRevokingUserId(targetUserId);
-    try {
-      if (kind === 'file') await revokeUserShare(entityId, targetUserId);
-      else await revokeFolderUserShare(entityId, targetUserId);
-      toast.success(kind === 'file' ? t('toasts.revokeSuccess') : tf('toasts.revokeSuccess'));
-      await loadShares();
-    } catch (error) {
-      toast.error(translateError(error));
-      // The share may already be gone (404) or the list stale: resync instead of leaving a dead row.
-      await loadShares();
-    } finally {
-      setRevokingUserId(null);
-    }
+    // Also after an error: the share may already be gone (404) or the list stale, so no dead row is left behind.
+    await reload();
   };
 
   return (
-    <Modal open={open} title={kind === 'file' ? t('share.modalTitle') : tf('share.modalTitle')} onClose={onClose}>
-      <Tabs.Root value={activeTab} onValueChange={setActiveTab}>
-        <Tabs.List className="mb-4 flex border-b border-[var(--border-subtle)]">
-          {[
-            { value: 'users', label: t('share.tabs.users'), icon: Share2 },
-            { value: 'groups', label: t('share.tabs.groups'), icon: Users },
-            ...(kind === 'file' ? [{ value: 'link', label: t('share.tabs.link'), icon: Link2 }] : []),
-          ].map(({ value, label, icon: Icon }) => (
-            <Tabs.Trigger
-              key={value}
-              value={value}
-              className={clsx(
-                'flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold outline-none transition-all',
-                activeTab === value ? 'border-[var(--accent)] text-[var(--accent)]' : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
-              )}
-            >
-              <Icon size={16} /> {label}
-            </Tabs.Trigger>
-          ))}
-        </Tabs.List>
+    <Tabs value={activeTab} onValueChange={setActiveTab}>
+      <TabsList variant="underline" className="mb-4 flex-wrap">
+        {[
+          { value: 'users', label: t('share.tabs.users'), icon: Share2 },
+          { value: 'groups', label: t('share.tabs.groups'), icon: Users },
+          ...(kind === 'file' ? [{ value: 'link', label: t('share.tabs.link'), icon: Link2 }] : []),
+        ].map(({ value, label, icon: Icon }) => (
+          <TabsTrigger key={value} value={value} className="max-sm:flex-1 max-sm:justify-center max-sm:gap-1 max-sm:px-1">
+            <Icon size={16} /> {label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
 
-        <Tabs.Content value="users">
-          <ShareUserTab
-            shares={userShares}
-            isLoading={isLoadingShares}
-            myFlags={myFlags}
-            showCanUpload={kind === 'folder'}
-            targets={userTargets}
-            isSharing={isSharing}
-            revokingUserId={revokingUserId}
-            onShare={handleShareUser}
-            onRevoke={handleRevokeUser}
-          />
-        </Tabs.Content>
+      <TabsContent value="users" className="mt-0">
+        <ShareUserTab
+          shares={userShares}
+          isLoading={isInitialLoading}
+          myFlags={myFlags}
+          showCanUpload={kind === 'folder'}
+          targets={userTargets}
+          isSharing={isSharing}
+          onShare={(userId, flags) => share(() => (kind === 'file' ? shareWithUser(entityId, userId, flags) : shareFolderWithUser(entityId, userId, flags)))}
+          onRevoke={(userId) => revoke(() => (kind === 'file' ? revokeUserShare(entityId, userId) : revokeFolderUserShare(entityId, userId)))}
+        />
+      </TabsContent>
 
-        <Tabs.Content value="groups">
-          <ShareGroupTab
-            shares={groupShares}
-            userGroups={userGroups}
-            isLoading={isLoadingShares}
-            showCanUpload={kind === 'folder'}
-            myFlags={myFlags}
-            targets={groupTargets}
-            isSharing={isSharing}
-            revokingGroupId={revokingGroupId}
-            onShare={handleShareGroup}
-            onRevoke={handleRevokeGroup}
-          />
-        </Tabs.Content>
+      <TabsContent value="groups" className="mt-0">
+        <ShareGroupTab
+          shares={groupShares}
+          userGroups={userGroups}
+          isLoading={isInitialLoading}
+          showCanUpload={kind === 'folder'}
+          myFlags={myFlags}
+          targets={groupTargets}
+          isSharing={isSharing}
+          onShare={(groupId, canUpload, flags) => share(() => (kind === 'file' ? shareWithGroup(entityId, groupId, flags) : shareFolderWithGroup(entityId, groupId, { can_upload: canUpload })))}
+          onRevoke={(groupId) => revoke(() => (kind === 'file' ? revokeGroupShare(entityId, groupId) : revokeFolderGroupShare(entityId, groupId)))}
+        />
+      </TabsContent>
 
-        {kind === 'file' && (
-          <Tabs.Content value="link">
-            <SharePublicLinkTab fileId={entityId} isOwner={isOwner} />
-          </Tabs.Content>
-        )}
-      </Tabs.Root>
-    </Modal>
+      {kind === 'file' && (
+        <TabsContent value="link" className="mt-0">
+          <SharePublicLinkTab fileId={entityId} isOwner={isOwner} />
+        </TabsContent>
+      )}
+    </Tabs>
   );
 }

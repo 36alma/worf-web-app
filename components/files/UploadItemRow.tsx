@@ -20,8 +20,8 @@ export default function UploadItemRow({ item, onRetry, onRemove }: UploadItemRow
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between gap-2">
           <span className="truncate text-xs text-[var(--text-primary)]" title={item.file.name}>{item.file.name}</span>
-          {item.status === 'done' && <CheckCircle2 size={14} className="shrink-0 text-[var(--success)]" />}
-          {item.status === 'error' && <AlertCircle size={14} className="shrink-0 text-[var(--danger)]" />}
+          {item.status === 'done' && <CheckCircle2 size={14} className="motion-pop shrink-0 text-[var(--success)]" />}
+          {item.status === 'error' && <AlertCircle size={14} className="motion-pop shrink-0 text-[var(--danger)]" />}
         </div>
         {(item.status === 'uploading' || item.status === 'queued') && <UploadProgressBar value={item.progress} />}
         {item.status === 'error' && <span className="text-xs text-[var(--danger)]">{t('upload.itemFailed')}</span>}

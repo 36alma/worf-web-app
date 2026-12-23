@@ -3,6 +3,7 @@
 import { useTranslations } from 'next-intl';
 import { Download, FolderInput, Trash2, Users, X } from 'lucide-react';
 import Button from '@/components/ui/Button';
+import { useLingering } from '@/hooks/useLingering';
 
 const MAX_BULK_SHARE_COUNT = 100;
 
@@ -19,56 +20,52 @@ export interface BulkActionBarProps {
   isBusy?: boolean;
 }
 
-export default function BulkActionBar({ count, shareableCount, onDownloadAll, onDeleteAll, onShareAll, onMoveAll, onClear, isBusy }: BulkActionBarProps) {
+export default function BulkActionBar(props: BulkActionBarProps) {
   const t = useTranslations('files');
-  if (count === 0) return null;
+  const isOpen = props.count > 0;
+  // While the bar slides out it still says how many were selected.
+  const shown = useLingering(isOpen && props);
+  if (!shown) return null;
 
+  const { count, shareableCount, onDownloadAll, onDeleteAll, onShareAll, onMoveAll, onClear, isBusy } = shown;
   const tooManyForShare = shareableCount > MAX_BULK_SHARE_COUNT;
+  const actions = [
+    { key: 'download', icon: Download, label: t('bulk.download'), onClick: onDownloadAll },
+    { key: 'share', icon: Users, label: t('bulk.share'), onClick: onShareAll, problem: tooManyForShare ? t('bulk.tooManyForShare') : undefined },
+    { key: 'move', icon: FolderInput, label: t('bulk.move'), onClick: onMoveAll },
+    { key: 'delete', icon: Trash2, label: t('bulk.delete'), onClick: onDeleteAll },
+  ];
 
   return (
-    <div className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
-      {/* size="sm" (h-8/32px, see Button.tsx) is kept deliberately — bumping
-          it would only make the width problem below worse. The real 375px
-          risk here isn't button height, it's total row width: 4 labeled
-          buttons (one label, "Share with group"/"Megosztás csoporttal", is
-          long) plus the count text and clear button add up to well over a
-          375px screen with no wrap/scroll handling. Fix: let the pill itself
-          shrink to the available width (it's a flex item of the `justify-
-          center` row above, so nothing bounds its width otherwise) and make
-          just the button group scroll horizontally, matching the FilesFeed
-          toolbar's pattern — count and the clear ("x") button stay pinned
-          and always reachable. */}
-      <div className="flex min-w-0 items-center gap-3 overflow-x-auto rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-elevated)] px-4 py-2.5 shadow-2xl">
-        <span className="shrink-0 text-sm text-[var(--text-primary)]">{t('bulk.selectedCount', { count })}</span>
-        <div className="flex min-w-0 items-center gap-2 overflow-x-auto">
-          <Button type="button" variant="secondary" size="sm" className="shrink-0 flex-row whitespace-nowrap" onClick={onDownloadAll} disabled={isBusy}>
-            <Download size={14} strokeWidth={1.75} className="mr-1 shrink-0" />
-            <span className="whitespace-nowrap">{t('bulk.download')}</span>
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            className="shrink-0 flex-row whitespace-nowrap"
-            onClick={onShareAll}
-            disabled={isBusy || tooManyForShare}
-            title={tooManyForShare ? t('bulk.tooManyForShare') : undefined}
-            aria-label={tooManyForShare ? t('bulk.tooManyForShare') : t('bulk.share')}
-          >
-            <Users size={14} strokeWidth={1.75} className="mr-1 shrink-0" />
-            <span className="whitespace-nowrap">{t('bulk.share')}</span>
-          </Button>
-          <Button type="button" variant="secondary" size="sm" className="shrink-0 flex-row whitespace-nowrap" onClick={onMoveAll} disabled={isBusy}>
-            <FolderInput size={14} strokeWidth={1.75} className="mr-1 shrink-0" />
-            <span className="whitespace-nowrap">{t('bulk.move')}</span>
-          </Button>
-          <Button type="button" variant="danger" size="sm" className="shrink-0 flex-row whitespace-nowrap" onClick={onDeleteAll} disabled={isBusy}>
-            <Trash2 size={14} strokeWidth={1.75} className="mr-1 shrink-0" />
-            <span className="whitespace-nowrap">{t('bulk.delete')}</span>
-          </Button>
+    <div data-state={isOpen ? 'open' : 'closed'} className="floating-panel fixed inset-x-0 bottom-[calc(16px+var(--safe-bottom))] z-40 flex justify-center px-4 max-md:px-2">
+      {/* Phones get the bar in full width and the actions without their labels: with those it was far wider than the screen. */}
+      <div className="flex min-w-0 items-center gap-3 overflow-x-auto rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-elevated)] px-4 py-2.5 shadow-2xl max-md:w-full max-md:gap-1 max-md:px-2 max-md:py-1">
+        <span className="shrink-0 text-sm text-[var(--text-primary)] max-md:mr-auto max-md:pl-2">{t('bulk.selectedCount', { count })}</span>
+        <div className="flex min-w-0 items-center gap-2 max-md:gap-0">
+          {actions.map(({ key, icon: Icon, label, onClick, problem }) => (
+            <Button
+              key={key}
+              type="button"
+              variant={key === 'delete' ? 'danger' : 'secondary'}
+              size="sm"
+              className="max-md:h-11 max-md:w-11 max-md:border-transparent max-md:px-0 md:shrink-0"
+              onClick={onClick}
+              disabled={isBusy || problem !== undefined}
+              title={problem}
+              aria-label={problem ?? label}
+            >
+              <Icon size={14} strokeWidth={1.75} className="shrink-0 max-md:size-5 md:mr-1" />
+              <span className="max-md:hidden">{label}</span>
+            </Button>
+          ))}
         </div>
-        <button type="button" onClick={onClear} aria-label={t('bulk.clear')} className="shrink-0 rounded p-1 text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]">
-          <X size={16} strokeWidth={1.75} />
+        <button
+          type="button"
+          onClick={onClear}
+          aria-label={t('bulk.clear')}
+          className="inline-flex shrink-0 items-center justify-center rounded p-1 text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] max-md:size-11"
+        >
+          <X size={16} strokeWidth={1.75} className="max-md:size-5" />
         </button>
       </div>
     </div>

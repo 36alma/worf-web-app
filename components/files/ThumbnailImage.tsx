@@ -3,10 +3,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { getPreviewUrl, getThumbnailUrl } from '@/lib/api/files';
 import { acquireBlobUrl, releaseBlobUrl } from '@/lib/utils/blobUrlCache';
+import { cn } from '@/lib/utils/cn';
 import FileTypeIcon from './FileTypeIcon';
 
 export interface ThumbnailImageProps {
   fileId: string;
+  /** Tells that a new `fileId` still means the same file, so that its image stays (see `entryKey`). */
+  contentKey?: string;
   mimeType: string | null;
   variant?: 'thumbnail' | 'preview';
   alt: string;
@@ -18,7 +21,7 @@ const POLL_TIMEOUT_MS = 60_000;
 
 type LoadState = 'loading' | 'ready' | 'failed';
 
-export default function ThumbnailImage({ fileId, mimeType, variant = 'thumbnail', alt, className }: ThumbnailImageProps) {
+export default function ThumbnailImage({ fileId, contentKey = fileId, mimeType, variant = 'thumbnail', alt, className }: ThumbnailImageProps) {
   const [state, setState] = useState<LoadState>('loading');
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
   const cacheKeyRef = useRef<string | null>(null);
@@ -73,11 +76,12 @@ export default function ThumbnailImage({ fileId, mimeType, variant = 'thumbnail'
         cacheKeyRef.current = null;
       }
     };
-  }, [fileId, variant]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new id of the same file is no reason to load it again
+  }, [contentKey, variant]);
 
   if (state === 'ready' && objectUrl) {
     // eslint-disable-next-line @next/next/no-img-element -- authenticated blob: URL, next/image can't proxy this
-    return <img src={objectUrl} alt={alt} className={className ?? 'h-full w-full object-cover'} />;
+    return <img src={objectUrl} alt={alt} className={cn('motion-fade-in', className ?? 'h-full w-full object-cover')} />;
   }
 
   if (state === 'loading') {

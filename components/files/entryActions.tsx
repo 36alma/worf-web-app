@@ -1,4 +1,4 @@
-import { Download, Eye, FileText, FolderOpen, Pencil, Share2, Star, Trash2 } from 'lucide-react';
+import { CircleCheck, Download, Eye, FileText, FolderOpen, Pencil, Share2, Star, Trash2 } from 'lucide-react';
 import type { ActionMenuItem } from './EntryActionsMenu';
 import type { FsEntry } from './entryTypes';
 import { isForbidden } from '@/lib/permissions/filesGuard';
@@ -17,6 +17,8 @@ export interface EntryActionsContext {
   onDownload: (entry: FsEntry) => void;
   onRename: (entry: FsEntry) => void;
   onToggleStar: (entry: FsEntry) => void;
+  /** Left out where entries cannot be selected, or for one that already is. */
+  onSelect?: (entry: FsEntry) => void;
   onDelete: (entry: FsEntry) => void;
 }
 
@@ -82,6 +84,16 @@ export function buildEntryActions(entry: FsEntry, ctx: EntryActionsContext): Act
     icon: <Star size={16} strokeWidth={1.75} />,
     onSelect: () => ctx.onToggleStar(entry),
   });
+
+  const { onSelect } = ctx;
+  if (onSelect) {
+    items.push({
+      key: 'select',
+      label: ctx.t('table.selectRow'),
+      icon: <CircleCheck size={16} strokeWidth={1.75} />,
+      onSelect: () => onSelect(entry),
+    });
+  }
 
   items.push({
     key: 'delete',

@@ -19,6 +19,9 @@ const PRIORITY_VARIANT: Record<string, BadgeVariant> = {
 
 export interface TaskCardProps {
   task: Task;
+  /** The card's key on the board around it (see `ListMotion`). */
+  motionId?: string;
+  isBusy?: boolean;
   permissions: any;
   onClick: () => void;
   dragListeners?: any;
@@ -31,6 +34,8 @@ export interface TaskCardProps {
 
 export default function TaskCard({
   task,
+  motionId,
+  isBusy,
   permissions,
   onClick,
   dragListeners,
@@ -81,6 +86,8 @@ export default function TaskCard({
 
   return (
     <div
+      data-motion-id={motionId}
+      data-busy={isBusy || undefined}
       onClick={!isEditing ? onClick : undefined}
       style={{touchAction: 'manipulation'}}
       className={clsx(

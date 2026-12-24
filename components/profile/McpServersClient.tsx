@@ -44,7 +44,7 @@ export default function McpServersClient({ servers }: McpServersClientProps) {
           <Card key={server.name} className="flex items-center justify-between gap-4 p-4">
             <div className="min-w-0">
               <p className="truncate text-sm font-medium text-fg">{server.name}</p>
-              <p className="truncate font-mono text-xs text-fg-secondary">{server.url}</p>
+              <p className="truncate font-mono text-xs text-fg-secondary max-sm:whitespace-normal max-sm:break-all">{server.url}</p>
             </div>
             <Button
               type="button"

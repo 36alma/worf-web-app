@@ -6,6 +6,7 @@ import {useForm, Controller, useWatch} from 'react-hook-form';
 import {zodResolver} from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import * as Dialog from '@radix-ui/react-dialog';
+import Frozen from '@/components/ui/Frozen';
 import {X, Plus, Sparkles} from 'lucide-react';
 import clsx from 'clsx';
 import toast from 'react-hot-toast';
@@ -14,6 +15,7 @@ import AssigneeCombobox from './AssigneeCombobox';
 import ParentTaskCombobox from './ParentTaskCombobox';
 import {createTask, modifyTask} from '@/lib/api/tasks';
 import {translateTaskApiError, translateTaskPriority, translateTaskStatus, translateTaskType} from '@/lib/i18n/tasks';
+import {focusWindow} from '@/lib/utils/focusWindow';
 import {
   Select,
   SelectTrigger,
@@ -258,232 +260,238 @@ export default function TaskFormModal({
   return (
     <Dialog.Root open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[3px] animate-in fade-in-0 duration-200" />
-        <Dialog.Content aria-describedby={undefined} className="fixed left-1/2 top-1/2 z-50 flex max-h-[92dvh] w-[min(94vw,680px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-border bg-surface-2 animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-2 duration-200 md:w-[min(96vw,880px)]">
-          <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-6 py-4">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent/10">
-                {initialData ? <Sparkles size={16} className="text-accent" /> : <Plus size={16} className="text-accent" />}
+        <Dialog.Overlay className="dialog-overlay fixed inset-0 z-50 bg-black/50 backdrop-blur-[3px]" />
+        <Dialog.Content
+          aria-describedby={undefined}
+          onOpenAutoFocus={focusWindow}
+          className="dialog-content fixed inset-0 z-50 m-auto flex h-fit max-h-[92dvh] w-[min(94vw,680px)] flex-col overflow-hidden rounded-lg border border-border bg-surface-2 focus:outline-none md:w-[min(96vw,880px)]"
+        >
+          <Frozen open={open}>
+            <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-6 py-4">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent/10">
+                  {initialData ? <Sparkles size={16} className="text-accent" /> : <Plus size={16} className="text-accent" />}
+                </div>
+                <Dialog.Title className="text-base font-medium text-[var(--text-primary)]">
+                  {initialData ? t('page.editTitle') : t('page.createTitle')}
+                </Dialog.Title>
               </div>
-              <Dialog.Title className="text-base font-medium text-[var(--text-primary)]">
-                {initialData ? t('page.editTitle') : t('page.createTitle')}
-              </Dialog.Title>
-            </div>
-            <Dialog.Close asChild>
-              <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-tertiary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]">
-                <X size={16} />
-              </button>
-            </Dialog.Close>
-          </div>
-
-          <form onSubmit={handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
-            <div className="grid grid-cols-[160px_1fr] gap-4">
-              <div>
-                <label className={labelClassName}>{t('table.key')} <span className="text-danger">*</span></label>
-                <input
-                  {...register('issue_key')}
-                  disabled={!!initialData}
-                  className={clsx(inputClassName, errors.issue_key && 'border-danger focus-visible:border-danger focus-visible:ring-2 focus-visible:ring-danger/40', initialData && 'cursor-not-allowed opacity-60')}
-                  placeholder="TASK-1234"
-                />
-                {errors.issue_key && <span className={errorClassName}>{errors.issue_key.message}</span>}
-              </div>
-              <div>
-                <label className={labelClassName}>{t('table.summary')} <span className="text-danger">*</span></label>
-                <input
-                  {...register('summary')}
-                  className={clsx(inputClassName, errors.summary && 'border-danger focus-visible:border-danger focus-visible:ring-2 focus-visible:ring-danger/40')}
-                  placeholder={t('form.summaryPlaceholder')}
-                />
-                {errors.summary && <span className={errorClassName}>{errors.summary.message}</span>}
-              </div>
+              <Dialog.Close asChild>
+                <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-tertiary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]">
+                  <X size={16} />
+                </button>
+              </Dialog.Close>
             </div>
 
-            <div>
-              <label className={labelClassName}>{t('form.description')}</label>
-              <textarea
-                {...register('description')}
-                rows={3}
-                className={clsx(inputClassName, 'min-h-[80px] resize-y')}
-                placeholder={t('form.descriptionPlaceholder')}
-              />
-            </div>
+            <form onSubmit={handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
+              <div className="grid grid-cols-[160px_1fr] gap-4">
+                <div>
+                  <label className={labelClassName}>{t('table.key')} <span className="text-danger">*</span></label>
+                  <input
+                    {...register('issue_key')}
+                    disabled={!!initialData}
+                    className={clsx(inputClassName, errors.issue_key && 'border-danger focus-visible:border-danger focus-visible:ring-2 focus-visible:ring-danger/40', initialData && 'cursor-not-allowed opacity-60')}
+                    placeholder="TASK-1234"
+                  />
+                  {errors.issue_key && <span className={errorClassName}>{errors.issue_key.message}</span>}
+                </div>
+                <div>
+                  <label className={labelClassName}>{t('table.summary')} <span className="text-danger">*</span></label>
+                  <input
+                    {...register('summary')}
+                    className={clsx(inputClassName, errors.summary && 'border-danger focus-visible:border-danger focus-visible:ring-2 focus-visible:ring-danger/40')}
+                    placeholder={t('form.summaryPlaceholder')}
+                  />
+                  {errors.summary && <span className={errorClassName}>{errors.summary.message}</span>}
+                </div>
+              </div>
 
-            <div className="grid grid-cols-3 gap-4">
               <div>
-                <label className={labelClassName}>{t('table.type')}</label>
-                <Controller
-                  name="task_type"
-                  control={control}
-                  render={({field}) => (
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <SelectTrigger>
-                        <SelectValue placeholder={t('form.typePlaceholder')} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {TASK_TYPES.map((taskType) => (
-                          <SelectItem key={taskType} value={taskType}>
-                            {translateTaskType(t, taskType)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
+                <label className={labelClassName}>{t('form.description')}</label>
+                <textarea
+                  {...register('description')}
+                  rows={3}
+                  className={clsx(inputClassName, 'min-h-[80px] resize-y')}
+                  placeholder={t('form.descriptionPlaceholder')}
                 />
               </div>
 
-              <div>
-                <label className={labelClassName}>{t('table.status')}</label>
-                <Controller
-                  name="status"
-                  control={control}
-                  render={({field}) => (
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <SelectTrigger>
-                        <SelectValue placeholder={t('form.statusPlaceholder')} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {STATUSES.map((status) => (
-                          <SelectItem key={status} value={status}>
-                            {translateTaskStatus(t, status)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
+              <div className="grid grid-cols-3 gap-4">
+                <div>
+                  <label className={labelClassName}>{t('table.type')}</label>
+                  <Controller
+                    name="task_type"
+                    control={control}
+                    render={({field}) => (
+                      <Select value={field.value} onValueChange={field.onChange}>
+                        <SelectTrigger>
+                          <SelectValue placeholder={t('form.typePlaceholder')} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {TASK_TYPES.map((taskType) => (
+                            <SelectItem key={taskType} value={taskType}>
+                              {translateTaskType(t, taskType)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                </div>
+
+                <div>
+                  <label className={labelClassName}>{t('table.status')}</label>
+                  <Controller
+                    name="status"
+                    control={control}
+                    render={({field}) => (
+                      <Select value={field.value} onValueChange={field.onChange}>
+                        <SelectTrigger>
+                          <SelectValue placeholder={t('form.statusPlaceholder')} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {STATUSES.map((status) => (
+                            <SelectItem key={status} value={status}>
+                              {translateTaskStatus(t, status)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                </div>
+
+                <div>
+                  <label className={labelClassName}>{t('table.priority')}</label>
+                  <Controller
+                    name="priority"
+                    control={control}
+                    render={({field}) => (
+                      <Select value={field.value || 'MEDIUM'} onValueChange={field.onChange}>
+                        <SelectTrigger>
+                          <SelectValue placeholder={t('form.priorityPlaceholder')} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {PRIORITIES.map((priority) => (
+                            <SelectItem key={priority} value={priority}>
+                              {translateTaskPriority(t, priority)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                </div>
               </div>
 
-              <div>
-                <label className={labelClassName}>{t('table.priority')}</label>
-                <Controller
-                  name="priority"
-                  control={control}
-                  render={({field}) => (
-                    <Select value={field.value || 'MEDIUM'} onValueChange={field.onChange}>
-                      <SelectTrigger>
-                        <SelectValue placeholder={t('form.priorityPlaceholder')} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {PRIORITIES.map((priority) => (
-                          <SelectItem key={priority} value={priority}>
-                            {translateTaskPriority(t, priority)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className={labelClassName}>{t('form.assignee')}</label>
+                  <Controller
+                    name="assignee_id"
+                    control={control}
+                    render={({field}) => (
+                      <AssigneeCombobox
+                        users={groupUsers}
+                        value={field.value ?? null}
+                        onChange={(nextValue) => field.onChange(nextValue)}
+                        loading={groupUsersLoading}
+                      />
+                    )}
+                  />
+                </div>
+                <div>
+                  <label className={labelClassName}>{t('form.storyPoints')}</label>
+                  <input
+                    type="number"
+                    min="0"
+                    {...register('story_points')}
+                    className={inputClassName}
+                    placeholder="0"
+                  />
+                </div>
               </div>
-            </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className={labelClassName}>{t('form.assignee')}</label>
-                <Controller
-                  name="assignee_id"
-                  control={control}
-                  render={({field}) => (
-                    <AssigneeCombobox
-                      users={groupUsers}
-                      value={field.value ?? null}
-                      onChange={(nextValue) => field.onChange(nextValue)}
-                      loading={groupUsersLoading}
-                    />
-                  )}
-                />
-              </div>
-              <div>
-                <label className={labelClassName}>{t('form.storyPoints')}</label>
-                <input
-                  type="number"
-                  min="0"
-                  {...register('story_points')}
-                  className={inputClassName}
-                  placeholder="0"
-                />
-              </div>
-            </div>
-
-            {isSubtask && (
-              <div>
-                <label className={labelClassName}>{t('form.parentTask')}</label>
-                <Controller
-                  name="parent_task_id"
-                  control={control}
-                  render={({field}) => (
-                    <ParentTaskCombobox
-                      groupId={groupId}
-                      value={field.value || null}
-                      onChange={(taskId) => field.onChange(taskId ?? '')}
-                      excludeTaskId={initialData?.id}
-                    />
-                  )}
-                />
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 gap-4">
-              <div>
-                <label className={labelClassName}>{t('table.sprint')}</label>
-                <Controller
-                  name="sprint_id"
-                  control={control}
-                  render={({field}) => (
-                    <Select value={field.value || BACKLOG_VALUE} onValueChange={field.onChange}>
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value={BACKLOG_VALUE}>{t('sprint.backlog')}</SelectItem>
-                        {sprints.filter((sprint) => sprint.status !== 'CLOSED').map((sprint) => (
-                          <SelectItem key={sprint.id} value={sprint.id}>{sprint.sprint_name}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className={labelClassName}>{t('form.startedAt')}</label>
-                <input type="datetime-local" {...register('started_at')} className={inputClassName} />
-              </div>
-              <div>
-                <label className={labelClassName}>{t('table.dueDate')}</label>
-                <input type="datetime-local" {...register('due_at')} className={inputClassName} />
-              </div>
-            </div>
-          </form>
-
-          <div className="flex shrink-0 justify-end gap-3 border-t border-[var(--border-subtle)] px-6 py-4">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg border border-[var(--border-subtle)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--text-secondary)] transition-all hover:border-[var(--border-default)] hover:bg-[var(--bg-hover)]"
-            >
-              {t('actions.cancel')}
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              onClick={handleSubmit(onSubmit)}
-              className="rounded-lg bg-accent px-5 py-2 text-sm font-medium text-white transition-all hover:bg-accent-hover active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50"
-            >
-              {isSubmitting ? (
-                <span className="flex items-center gap-2">
-                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                  {t('toasts.saving')}
-                </span>
-              ) : initialData ? (
-                t('form.editLabel')
-              ) : (
-                t('form.createLabel')
+              {isSubtask && (
+                <div>
+                  <label className={labelClassName}>{t('form.parentTask')}</label>
+                  <Controller
+                    name="parent_task_id"
+                    control={control}
+                    render={({field}) => (
+                      <ParentTaskCombobox
+                        groupId={groupId}
+                        value={field.value || null}
+                        onChange={(taskId) => field.onChange(taskId ?? '')}
+                        excludeTaskId={initialData?.id}
+                      />
+                    )}
+                  />
+                </div>
               )}
-            </button>
-          </div>
+
+              <div className="grid grid-cols-1 gap-4">
+                <div>
+                  <label className={labelClassName}>{t('table.sprint')}</label>
+                  <Controller
+                    name="sprint_id"
+                    control={control}
+                    render={({field}) => (
+                      <Select value={field.value || BACKLOG_VALUE} onValueChange={field.onChange}>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={BACKLOG_VALUE}>{t('sprint.backlog')}</SelectItem>
+                          {sprints.filter((sprint) => sprint.status !== 'CLOSED').map((sprint) => (
+                            <SelectItem key={sprint.id} value={sprint.id}>{sprint.sprint_name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className={labelClassName}>{t('form.startedAt')}</label>
+                  <input type="datetime-local" {...register('started_at')} className={inputClassName} />
+                </div>
+                <div>
+                  <label className={labelClassName}>{t('table.dueDate')}</label>
+                  <input type="datetime-local" {...register('due_at')} className={inputClassName} />
+                </div>
+              </div>
+            </form>
+
+            <div className="flex shrink-0 justify-end gap-3 border-t border-[var(--border-subtle)] px-6 py-4">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-lg border border-[var(--border-subtle)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--text-secondary)] transition-all hover:border-[var(--border-default)] hover:bg-[var(--bg-hover)]"
+              >
+                {t('actions.cancel')}
+              </button>
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                onClick={handleSubmit(onSubmit)}
+                className="rounded-lg bg-accent px-5 py-2 text-sm font-medium text-white transition-all hover:bg-accent-hover active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50"
+              >
+                {isSubmitting ? (
+                  <span className="flex items-center gap-2">
+                    <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                    {t('toasts.saving')}
+                  </span>
+                ) : initialData ? (
+                  t('form.editLabel')
+                ) : (
+                  t('form.createLabel')
+                )}
+              </button>
+            </div>
+          </Frozen>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

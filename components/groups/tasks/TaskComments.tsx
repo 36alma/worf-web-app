@@ -1,14 +1,18 @@
 import {useEffect, useMemo, useState, useCallback} from 'react';
 import {getTaskComments, createTaskComment, deleteTaskComment} from '@/lib/api/tasks';
 import {TaskComment} from './types';
-import {Trash2, Send, MessageCircle, HelpCircle} from 'lucide-react';
+import {Trash2, Send, MessageCircle, Loader2} from 'lucide-react';
 import toast from 'react-hot-toast';
 import {TooltipProvider, Tooltip, TooltipTrigger, TooltipContent} from '@/components/ui/tooltip';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import ListMotion from '@/components/ui/ListMotion';
+import PopOnChange from '@/components/ui/PopOnChange';
 import FieldError from '@/components/ui/FieldError';
 import {useFieldValidation} from '@/hooks/useFieldValidation';
 import {requiredText} from '@/lib/validation';
+import {useBusyKeys} from '@/hooks/useBusyKeys';
 import {usePermissions} from '@/hooks/usePermissions';
+import {useAuthStore} from '@/lib/store/authStore';
 
 export interface TaskCommentsProps {
   groupId: string;
@@ -53,11 +57,13 @@ export default function TaskComments({groupId, taskId, permissions}: TaskComment
   const commentSchemas = useMemo(() => ({comment: requiredText(2000)}), []);
   const {errors: commentErrors, validateField: validateComment, validateAll: validateCommentAll, clearError: clearCommentError} =
     useFieldValidation(commentSchemas);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [isSending, setIsSending] = useState(false);
+  const {busyKeys, runBusy} = useBusyKeys();
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const { hasGroupPermission } = usePermissions({ groupId, enabled: true });
   const canDelete = hasGroupPermission('group.task.comment.delete') || permissions.delete;
+  const user = useAuthStore((s) => s.user);
 
   const fetchComments = useCallback(() => {
     if (!permissions.read) {
@@ -88,9 +94,10 @@ export default function TaskComments({groupId, taskId, permissions}: TaskComment
 
   const handleAddComment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!permissions.create) return;
+    if (!permissions.create || isSending) return;
     if (!validateCommentAll({comment: newComment})) return;
 
+    setIsSending(true);
     try {
       const res = await createTaskComment({
         group_id: groupId,
@@ -101,14 +108,15 @@ export default function TaskComments({groupId, taskId, permissions}: TaskComment
       const raw = res.data?.data || res.data;
 
       if (raw) {
-        // Ha a backend az új kommentet adja vissza, hozzáadjuk a listához
+        // A backend csak az új komment azonosítóját küldi vissza, a többit innen egészítjük ki.
+        const now = new Date().toISOString();
         const newBackendComment: TaskComment = {
           id: raw.id || raw.task_comment_id,
           task_id: raw.task_id || taskId,
           comment: raw.comment || raw.text || newComment,
-          created_at: raw.created_at || new Date().toISOString(),
-          updated_at: raw.updated_at || raw.created_at || new Date().toISOString(),
-          author: raw.author,
+          created_at: raw.created_at || now,
+          updated_at: raw.updated_at || raw.created_at || now,
+          author: raw.author ?? {author_fullname: user?.fullname, author_email: user?.email},
         };
         setComments((prev) => [...prev, newBackendComment]);
       }
@@ -117,25 +125,23 @@ export default function TaskComments({groupId, taskId, permissions}: TaskComment
       toast.success('Komment hozzáadva');
     } catch {
       toast.error('Hiba a komment elküldésekor');
+    } finally {
+      setIsSending(false);
     }
   };
 
-  const executeDelete = async () => {
+  const executeDelete = () => {
     if (!confirmDeleteId || !canDelete) return;
 
-    const commentId = confirmDeleteId;
-    setConfirmDeleteId(null);
-    
-    setDeletingId(commentId);
-    try {
-      await deleteTaskComment({group_id: groupId, task_comment_id: commentId});
-      setComments((prev) => prev.filter((c) => c.id !== commentId));
-      toast.success('Komment törölve');
-    } catch {
-      toast.error('A művelet sikertelen');
-    } finally {
-      setDeletingId(null);
-    }
+    return runBusy([confirmDeleteId], async () => {
+      try {
+        await deleteTaskComment({group_id: groupId, task_comment_id: confirmDeleteId});
+        setComments((prev) => prev.filter((c) => c.id !== confirmDeleteId));
+        toast.success('Komment törölve');
+      } catch {
+        toast.error('A művelet sikertelen');
+      }
+    });
   };
 
   /* ── Módosítva logika: created_at vs updated_at ── */
@@ -156,7 +162,7 @@ export default function TaskComments({groupId, taskId, permissions}: TaskComment
           </h3>
           {!loading && comments.length > 0 && (
             <span className="text-xs font-medium text-[var(--text-tertiary)] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-full px-2 py-0.5 tabular-nums">
-              {comments.length}
+              <PopOnChange value={comments.length}>{comments.length}</PopOnChange>
             </span>
           )}
         </div>
@@ -178,7 +184,25 @@ export default function TaskComments({groupId, taskId, permissions}: TaskComment
             ))}
           </div>
         ) : (
-          <div className="flex flex-col gap-1">
+          <ListMotion
+            ids={comments.map((comment) => comment.id)}
+            className="flex flex-col gap-1"
+            whenEmpty={
+              <div className="motion-fade-in flex flex-col items-center justify-center py-10 text-center rounded-lg border border-dashed border-[var(--border-default)]">
+                <div className="flex items-center justify-center h-12 w-12 rounded-full bg-[var(--bg-hover)] mb-3">
+                  <MessageCircle size={22} className="text-[var(--text-tertiary)]" />
+                </div>
+                <p className="text-sm text-[var(--text-tertiary)] italic font-medium">
+                  Még senki nem szólt hozzá ehhez a feladathoz.
+                </p>
+                {permissions.create && (
+                  <p className="text-xs text-[var(--text-tertiary)] mt-1 opacity-60">
+                    Légy az első, aki hozzászól!
+                  </p>
+                )}
+              </div>
+            }
+          >
             {comments.map((comment) => {
               const authorName = comment.author?.author_fullname || 'Ismeretlen';
               const hasAuthor = !!comment.author?.author_fullname;
@@ -188,6 +212,8 @@ export default function TaskComments({groupId, taskId, permissions}: TaskComment
               return (
                 <div
                   key={comment.id}
+                  data-motion-id={comment.id}
+                  data-busy={busyKeys.has(comment.id) || undefined}
                   className="relative group flex items-start justify-between py-3 px-2 -mx-2 rounded-lg transition-colors hover:bg-surface-hover"
                 >
                   {/* Bal oldal: Avatar, Név, Dátum és Szöveg */}
@@ -256,7 +282,7 @@ export default function TaskComments({groupId, taskId, permissions}: TaskComment
                       <TooltipTrigger asChild>
                         <button
                           onClick={() => setConfirmDeleteId(comment.id)}
-                          disabled={deletingId === comment.id}
+                          disabled={busyKeys.has(comment.id)}
                           className="shrink-0 p-2 rounded-md text-fg-muted hover:text-danger hover:bg-danger-bg transition-colors disabled:opacity-30 disabled:cursor-not-allowed ml-2 flex items-center justify-center cursor-pointer"
                           aria-label="Komment törlése"
                         >
@@ -271,24 +297,7 @@ export default function TaskComments({groupId, taskId, permissions}: TaskComment
                 </div>
               );
             })}
-
-            {/* Empty state */}
-            {comments.length === 0 && (
-              <div className="flex flex-col items-center justify-center py-10 text-center rounded-lg border border-dashed border-[var(--border-default)]">
-                <div className="flex items-center justify-center h-12 w-12 rounded-full bg-[var(--bg-hover)] mb-3">
-                  <MessageCircle size={22} className="text-[var(--text-tertiary)]" />
-                </div>
-                <p className="text-sm text-[var(--text-tertiary)] italic font-medium">
-                  Még senki nem szólt hozzá ehhez a feladathoz.
-                </p>
-                {permissions.create && (
-                  <p className="text-xs text-[var(--text-tertiary)] mt-1 opacity-60">
-                    Légy az első, aki hozzászól!
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
+          </ListMotion>
         )}
 
         {/* ── New Comment Form ── */}
@@ -305,7 +314,8 @@ export default function TaskComments({groupId, taskId, permissions}: TaskComment
                   setNewComment(e.target.value);
                   clearCommentError('comment');
                 }}
-                onBlur={(e) => validateComment('comment', e.target.value)}
+                // Az üresen hagyott kommentmező nem hiba: küldés után is ilyen.
+                onBlur={(e) => e.target.value && validateComment('comment', e.target.value)}
                 placeholder="Írj egy kommentet..."
                 rows={3}
                 className="block w-full resize-y rounded-t-lg border-0 bg-transparent px-4 pt-3 pb-1 text-sm text-[var(--text-value)] placeholder-[var(--text-label)] outline-none"
@@ -323,10 +333,10 @@ export default function TaskComments({groupId, taskId, permissions}: TaskComment
                 </span>
                 <button
                   type="submit"
-                  disabled={!newComment.trim()}
+                  disabled={!newComment.trim() || isSending}
                   className="flex items-center gap-2 rounded-lg bg-accent px-4 py-1.5 text-sm font-medium text-white transition-all hover:bg-accent-hover disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:shadow-none active:scale-[0.97]"
                 >
-                  <Send size={14} /> Küldés
+                  {isSending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Küldés
                 </button>
               </div>
             </div>

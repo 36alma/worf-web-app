@@ -1,6 +1,6 @@
 'use client';
 
-import {useEffect, useMemo, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {useTranslations} from 'next-intl';
 import toast from 'react-hot-toast';
 import {Plus, X} from 'lucide-react';
@@ -9,6 +9,7 @@ import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import {Switch} from '@/components/ui/Switch';
 import {Popover, PopoverContent, PopoverTrigger} from '@/components/ui/Popover';
+import {useBusyKeys} from '@/hooks/useBusyKeys';
 import {useUserGroups} from '@/hooks/useUserGroups';
 import {translateNotificationCategory} from '@/lib/i18n/notifications';
 import {
@@ -48,9 +49,9 @@ function GroupExceptionPicker({channels, channelLabel, onAdd}: GroupExceptionPic
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="inline-flex items-center gap-1 rounded-full border border-dashed border-[var(--border-strong)] px-2.5 py-1 text-xs text-[var(--text-tertiary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          className="inline-flex items-center gap-1 rounded-full border-dashed border-[var(--border-strong)] text-xs text-[var(--text-tertiary)] transition-colors hover:text-[var(--text-primary)] max-sm:w-full max-sm:gap-2 max-sm:text-sm sm:border sm:px-2.5 sm:py-1 sm:hover:bg-[var(--bg-hover)]"
         >
-          <Plus size={12} strokeWidth={2} />
+          <Plus size={12} strokeWidth={2} className="max-sm:size-4" />
           {t('group_exception_add')}
         </button>
       </PopoverTrigger>
@@ -109,7 +110,7 @@ export default function NotificationPreferencesClient() {
   const tp = useTranslations('notifications.preferences');
   const [data, setData] = useState<PreferencesResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [savingKey, setSavingKey] = useState<string | null>(null);
+  const {busyKeys: savingKeys, runBusy} = useBusyKeys();
   const [resetOpen, setResetOpen] = useState(false);
 
   useEffect(() => {
@@ -148,20 +149,22 @@ export default function NotificationPreferencesClient() {
       (optOut) => optOut.channel === channel && (groupId ? optOut.group_id === groupId : optOut.group_id === null)
     );
 
-  const applyChange = async (notificationType: string, channel: NotificationChannel, enabled: boolean, groupId?: string) => {
-    const key = `${notificationType}|${channel}|${groupId ?? ''}`;
-    setSavingKey(key);
-    try {
-      const {data: response} = await setNotificationPreferences({
-        changes: [{notification_type: notificationType, channel, group_id: groupId, enabled}]
+  // One after the other: each answer holds all the settings, so an older one coming last would undo the newer change.
+  const lastChange = useRef(Promise.resolve());
+  const applyChange = (notificationType: string, channel: NotificationChannel, enabled: boolean, groupId?: string) =>
+    runBusy([`${notificationType}|${channel}|${groupId ?? ''}`], () => {
+      lastChange.current = lastChange.current.then(async () => {
+        try {
+          const {data: response} = await setNotificationPreferences({
+            changes: [{notification_type: notificationType, channel, group_id: groupId, enabled}]
+          });
+          setData(response);
+        } catch {
+          toast.error(tp('save_error'));
+        }
       });
-      setData(response);
-    } catch {
-      toast.error(tp('save_error'));
-    } finally {
-      setSavingKey(null);
-    }
-  };
+      return lastChange.current;
+    });
 
   const handleReset = async () => {
     setResetOpen(false);
@@ -187,23 +190,28 @@ export default function NotificationPreferencesClient() {
     <div className="space-y-4">
       {groups.map(({category, items}) => (
         <Card key={category} className="p-5">
-          <h2 className="mb-3 text-sm font-semibold text-fg">{translateNotificationCategory(t, category)}</h2>
+          <h2 className="mb-3 text-sm font-semibold text-fg max-sm:text-xs max-sm:font-medium max-sm:uppercase max-sm:tracking-wider max-sm:text-fg-muted">{translateNotificationCategory(t, category)}</h2>
           <div className="space-y-4">
             {items.map((type) => {
               const groupOptOuts = (optOutsByType.get(type.notification_type) ?? []).filter((o) => o.group_id !== null);
               return (
                 <div key={type.notification_type} className="border-t border-border pt-3 first:border-t-0 first:pt-0">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm text-fg">{type.label}</span>
-                    <div className="flex flex-wrap items-center gap-4">
+                    <span className="text-sm text-fg max-sm:font-medium">{type.label}</span>
+                    {/* On phones a line for each channel, like in the settings of the phone: all of it can be tapped. */}
+                    <div className="flex flex-wrap items-center gap-4 max-sm:w-full max-sm:flex-col max-sm:items-stretch max-sm:gap-0 max-sm:divide-y max-sm:divide-border">
                       {type.channels.map((channel) => {
-                        const key = `${type.notification_type}|${channel}|`;
-                        const checked = !isDisabled(type.notification_type, channel);
+                        const isSaving = savingKeys.has(`${type.notification_type}|${channel}|`);
+                        const isOn = !isDisabled(type.notification_type, channel);
                         return (
-                          <label key={channel} className="flex items-center gap-2 text-xs text-fg-secondary">
+                          <label
+                            key={channel}
+                            className="flex items-center gap-2 text-xs text-fg-secondary max-sm:min-h-12 max-sm:flex-row-reverse max-sm:justify-between max-sm:text-sm"
+                          >
+                            {/* Turns at once, and back if the change could not be saved. */}
                             <Switch
-                              checked={checked}
-                              disabled={!type.configurable || savingKey === key}
+                              checked={isSaving ? !isOn : isOn}
+                              disabled={!type.configurable}
                               onCheckedChange={(next) => applyChange(type.notification_type, channel, next)}
                             />
                             {channelLabel(channel)}
@@ -216,18 +224,18 @@ export default function NotificationPreferencesClient() {
                   {!type.configurable && <p className="mt-1 text-xs text-fg-muted">{tp('not_configurable_hint')}</p>}
 
                   {type.configurable && (
-                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <div className="mt-2 flex flex-wrap items-center gap-2 max-sm:mt-0 max-sm:gap-y-0 max-sm:border-t max-sm:border-border">
                       {groupOptOuts.map((optOut) => (
                         <span
                           key={`${optOut.channel}|${optOut.group_id}`}
-                          className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2.5 py-1 text-xs text-fg-secondary"
+                          className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2.5 py-1 text-xs text-fg-secondary max-sm:mt-2.5"
                         >
                           {optOut.group_name} · {channelLabel(optOut.channel)}
                           <button
                             type="button"
                             aria-label={tp('group_exception_remove')}
                             onClick={() => applyChange(type.notification_type, optOut.channel, true, optOut.group_id ?? undefined)}
-                            className="ml-0.5 rounded-full p-0.5 hover:bg-surface-1"
+                            className="relative ml-0.5 min-h-0 rounded-full p-0.5 after:absolute after:-inset-2.5 hover:bg-surface-1"
                           >
                             <X size={12} strokeWidth={2} />
                           </button>

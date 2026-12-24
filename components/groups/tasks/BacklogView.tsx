@@ -1,6 +1,6 @@
 'use client';
 
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useTranslations} from 'next-intl';
 import {
   DndContext,
@@ -16,14 +16,16 @@ import {
 } from '@dnd-kit/core';
 import {sortableKeyboardCoordinates} from '@dnd-kit/sortable';
 import toast from 'react-hot-toast';
-import {Sprint, Task} from './types';
+import {Sprint, Task, taskKey} from './types';
 import SprintSection, {BACKLOG_SECTION_ID} from './SprintSection';
 import BacklogItemRow from './BacklogItemRow';
 import Skeleton from '@/components/ui/Skeleton';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import ListMotion from '@/components/ui/ListMotion';
 import {getTaskPanel, createTask, modifyTask} from '@/lib/api/tasks';
 import {createSprint, startSprint, closeSprint} from '@/lib/api/sprints';
 import {translateTaskApiError} from '@/lib/i18n/tasks';
+import {stableKeys} from '@/lib/utils/stableKeys';
 
 export interface BacklogViewProps {
   groupId: string;
@@ -53,11 +55,15 @@ export default function BacklogView({
   const t = useTranslations('tasks');
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
+  /** Only the newest load may change the list; a move makes the answers still on their way outdated. */
+  const newestLoad = useRef(0);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [closeSprintTarget, setCloseSprintTarget] = useState<Sprint | null>(null);
 
   const fetchAllTasks = useCallback(async () => {
     if (!permissions.task.read) return;
+    const load = ++newestLoad.current;
     setLoading(true);
     try {
       // Backend caps load_task_number at 100 — page through everything.
@@ -81,17 +87,18 @@ export default function BacklogView({
         page += 1;
       } while (page <= totalPages && page <= MAX_PAGES);
 
+      if (load !== newestLoad.current) return;
       setTasks(allTasks);
+      setHasLoaded(true);
     } catch (error) {
-      toast.error(translateTaskApiError(t, error, 'toasts.loadError'));
+      if (load === newestLoad.current) toast.error(translateTaskApiError(t, error, 'toasts.loadError'));
     } finally {
-      setLoading(false);
+      if (load === newestLoad.current) setLoading(false);
     }
   }, [groupId, permissions.task.read, t]);
 
   useEffect(() => {
     fetchAllTasks();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fetchAllTasks, refreshKey]);
 
   const filteredTasks = useMemo(() => {
@@ -137,6 +144,7 @@ export default function BacklogView({
     if (!task || (task.sprint_id ?? null) === targetSprintId) return;
 
     const previousSprintId = task.sprint_id ?? null;
+    newestLoad.current += 1;
     setTasks((prev) => prev.map((item) => (item.id === taskId ? {...item, sprint_id: targetSprintId} : item)));
 
     try {
@@ -153,6 +161,7 @@ export default function BacklogView({
     } catch (error) {
       setTasks((prev) => prev.map((item) => (item.id === taskId ? {...item, sprint_id: previousSprintId} : item)));
       toast.error(translateTaskApiError(t, error, 'toasts.updateError'));
+      await fetchAllTasks();
     }
   };
 
@@ -261,7 +270,7 @@ export default function BacklogView({
     sideEffects: defaultDropAnimationSideEffects({styles: {active: {opacity: '0.4'}}})
   };
 
-  if (loading && tasks.length === 0) {
+  if (loading && !hasLoaded) {
     return (
       <div className="flex w-full flex-col gap-3">
         <Skeleton className="h-40 w-full" />
@@ -270,20 +279,26 @@ export default function BacklogView({
     );
   }
 
+  const keys = stableKeys(filteredTasks, taskKey);
+  const motionIds = new Map(filteredTasks.map((task, index) => [task.id, keys[index]]));
+  const shownOrder = [...groupedTasks.values()].flat().map((task) => motionIds.get(task.id)!);
+
   return (
     <DndContext
       sensors={sensors}
       collisionDetection={closestCorners}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
+      onDragCancel={() => setActiveId(null)}
     >
-      <div className="flex w-full flex-col gap-4 overflow-y-auto pb-4">
+      <ListMotion ids={shownOrder} scope={searchQuery} className="flex w-full flex-col gap-4 overflow-y-auto pb-4">
         {sortedSprints.map((sprint) => (
           <SprintSection
             key={sprint.id}
             sectionId={sprint.id}
             sprint={sprint}
             tasks={groupedTasks.get(sprint.id) ?? []}
+            motionIds={motionIds}
             permissions={permissions}
             onTaskClick={onTaskClick}
             onCreateTask={handleCreateTask}
@@ -297,13 +312,14 @@ export default function BacklogView({
           sectionId={BACKLOG_SECTION_ID}
           sprint={null}
           tasks={groupedTasks.get(BACKLOG_SECTION_ID) ?? []}
+          motionIds={motionIds}
           permissions={permissions}
           onTaskClick={onTaskClick}
           onCreateTask={handleCreateTask}
           onCreateSprint={handleCreateSprint}
           onManageSprint={onManageSprint}
         />
-      </div>
+      </ListMotion>
 
       <DragOverlay dropAnimation={dropAnimationConfig}>
         {activeTask ? (

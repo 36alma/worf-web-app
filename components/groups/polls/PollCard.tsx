@@ -6,7 +6,14 @@ import {EyeOff, ListChecks} from 'lucide-react';
 import PollStatusBadge from './PollStatusBadge';
 import type {PollSummary} from '@/lib/polls/types';
 
-export default function PollCard({groupId, poll}: {groupId: string; poll: PollSummary}) {
+export interface PollCardProps {
+  groupId: string;
+  poll: PollSummary;
+  /** The card's key in the list around it (see `ListMotion`). */
+  motionId: string;
+}
+
+export default function PollCard({groupId, poll, motionId}: PollCardProps) {
   const t = useTranslations('polls');
   const locale = useLocale();
   const createdAt = poll.createdAt ? new Date(poll.createdAt).toLocaleDateString(locale) : '';
@@ -14,6 +21,7 @@ export default function PollCard({groupId, poll}: {groupId: string; poll: PollSu
   return (
     <Link
       href={`/${locale}/groups/${encodeURIComponent(groupId)}/polls/${encodeURIComponent(poll.id)}`}
+      data-motion-id={motionId}
       className={`flex items-center justify-between gap-3 rounded-xl border bg-[var(--bg-surface)] px-4 py-3 transition-colors hover:bg-[var(--bg-hover)] ${
         poll.status === 'ACTIVE' ? 'border-[var(--accent)]/40' : 'border-[var(--border-default)]'
       }`}

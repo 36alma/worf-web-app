@@ -8,6 +8,7 @@ import toast from 'react-hot-toast';
 
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
+import ListMotion from '@/components/ui/ListMotion';
 import Skeleton from '@/components/ui/Skeleton';
 import {Input} from '@/components/ui/Input';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
@@ -17,6 +18,7 @@ import {listPolls} from '@/lib/api/polls';
 import {translatePollApiError, translatePollStatus} from '@/lib/i18n/polls';
 import {normalizePollList} from '@/lib/polls/model';
 import {matchesSearch} from '@/lib/utils/search';
+import {stableKeys} from '@/lib/utils/stableKeys';
 import {POLL_STATUSES, type PollStatus, type PollSummary} from '@/lib/polls/types';
 
 export interface PollsListClientProps {
@@ -35,6 +37,7 @@ export default function PollsListClient({groupId, permissions}: PollsListClientP
   const router = useRouter();
   const [polls, setPolls] = useState<PollSummary[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [statusFilter, setStatusFilter] = useState<PollStatus | typeof ALL>(ALL);
@@ -67,6 +70,7 @@ export default function PollsListClient({groupId, permissions}: PollsListClientP
         if (!mounted) return;
         setPolls(page);
         setHasMore(page.length === PAGE_SIZE);
+        setHasLoaded(true);
       })
       .catch((error) => mounted && toast.error(translatePollApiError(t, error)))
       .finally(() => mounted && setLoading(false));
@@ -105,6 +109,8 @@ export default function PollsListClient({groupId, permissions}: PollsListClientP
   // Only the question is in the list answer — the option texts would need a backend search parameter.
   const visible = useMemo(() => polls.filter((poll) => matchesSearch([poll.question], query)), [polls, query]);
   const stillSearching = searching && hasMore && !capped && !loadFailed;
+  // The ids are encrypted afresh in every response; the time of creation tells the polls apart.
+  const keys = stableKeys(visible, (poll) => poll.createdAt || poll.question);
 
   const openPoll = (pollId: string) => {
     setCreateOpen(false);
@@ -160,19 +166,15 @@ export default function PollsListClient({groupId, permissions}: PollsListClientP
         </div>
       </div>
 
-      {loading ? (
+      {loading && !hasLoaded ? (
         <div className="space-y-2">
           <Skeleton className="h-16 w-full" />
           <Skeleton className="h-16 w-full" />
           <Skeleton className="h-16 w-full" />
         </div>
-      ) : polls.length === 0 ? (
-        <EmptyState compact={false} icon={<Vote className="h-6 w-6" />}>
-          {statusFilter === ALL ? t('list.empty') : t('list.empty_filtered')}
-        </EmptyState>
       ) : (
         <div className="space-y-2">
-          {searching && (
+          {searching && polls.length > 0 && (
             <p className="text-xs text-[var(--text-tertiary)]" role="status">
               {stillSearching
                 ? t('list.search_loading', {count: polls.length})
@@ -183,14 +185,29 @@ export default function PollsListClient({groupId, permissions}: PollsListClientP
                     : t('list.search_count', {count: visible.length})}
             </p>
           )}
-          {searching && visible.length === 0 && !stillSearching && (
-            <EmptyState compact={false} icon={<Search className="h-6 w-6" />}>
-              {t('list.no_results', {query})}
-            </EmptyState>
-          )}
-          {visible.map((poll) => (
-            <PollCard key={poll.id} groupId={groupId} poll={poll} />
-          ))}
+          <ListMotion
+            ids={keys}
+            scope={[statusFilter, query, polls.length].join('|')}
+            aria-busy={loading}
+            className="space-y-2"
+            whenEmpty={
+              polls.length === 0 ? (
+                <EmptyState compact={false} icon={<Vote className="h-6 w-6" />}>
+                  {statusFilter === ALL ? t('list.empty') : t('list.empty_filtered')}
+                </EmptyState>
+              ) : (
+                !stillSearching && (
+                  <EmptyState compact={false} icon={<Search className="h-6 w-6" />}>
+                    {t('list.no_results', {query})}
+                  </EmptyState>
+                )
+              )
+            }
+          >
+            {visible.map((poll, index) => (
+              <PollCard key={keys[index]} motionId={keys[index]} groupId={groupId} poll={poll} />
+            ))}
+          </ListMotion>
           {hasMore && !searching && (
             <div className="flex justify-center pt-2">
               <Button variant="secondary" loading={loadingMore} onClick={() => void loadMore()}>

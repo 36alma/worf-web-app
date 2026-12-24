@@ -7,8 +7,10 @@ import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
 import FieldError from '@/components/ui/FieldError';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import ListMotion from '@/components/ui/ListMotion';
 import {Sprint} from './types';
 import {getSprintList, createSprint, modifySprint, deleteSprint, startSprint, closeSprint} from '@/lib/api/sprints';
+import {useBusyKeys} from '@/hooks/useBusyKeys';
 import {useFieldValidation} from '@/hooks/useFieldValidation';
 import {requiredText, optionalText} from '@/lib/validation';
 
@@ -49,6 +51,8 @@ export default function SprintManagerModal({open, onClose, groupId, permissions,
   const [editForm, setEditForm] = useState<SprintFormValues>(EMPTY_FORM);
   const [closeTarget, setCloseTarget] = useState<Sprint | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Sprint | null>(null);
+  const [isCreating, setIsCreating] = useState(false);
+  const {busyKeys, runBusy} = useBusyKeys();
 
   const schemas = useMemo(() => ({sprint_name: requiredText(255), sprint_goal: optionalText(2000)}), []);
   const {errors: newErrors, validateAll: validateNewAll, clearError: clearNewError} = useFieldValidation(schemas);
@@ -85,6 +89,7 @@ export default function SprintManagerModal({open, onClose, groupId, permissions,
       return;
     }
 
+    setIsCreating(true);
     try {
       const res = await createSprint({
         group_id: groupId,
@@ -101,6 +106,8 @@ export default function SprintManagerModal({open, onClose, groupId, permissions,
       toast.success(t('sprint.createSuccess'));
     } catch {
       toast.error(t('sprint.createError'));
+    } finally {
+      setIsCreating(false);
     }
   };
 
@@ -119,7 +126,7 @@ export default function SprintManagerModal({open, onClose, groupId, permissions,
     setEditForm(EMPTY_FORM);
   };
 
-  const handleSaveEdit = async (sprintId: string) => {
+  const handleSaveEdit = (sprintId: string) => {
     if (!permissions.modify) return;
     if (!validateEditAll({sprint_name: editForm.sprint_name, sprint_goal: editForm.sprint_goal})) return;
     if (!isRangeValid(editForm)) {
@@ -127,39 +134,43 @@ export default function SprintManagerModal({open, onClose, groupId, permissions,
       return;
     }
 
-    try {
-      const res = await modifySprint({
-        group_id: groupId,
-        sprint_id: sprintId,
-        sprint_name: editForm.sprint_name,
-        sprint_goal: editForm.sprint_goal || null,
-        start_date: new Date(editForm.start_date).toISOString(),
-        end_date: new Date(editForm.end_date).toISOString()
-      });
-      const updated = res.data?.data || res.data;
-      const nextSprints = sprints.map((sprint) => (sprint.id === sprintId ? {...sprint, ...updated} : sprint));
-      setSprints(nextSprints);
-      onSprintsChanged?.(nextSprints);
-      toast.success(t('sprint.updateSuccess'));
-      cancelEdit();
-    } catch {
-      toast.error(t('sprint.updateError'));
-    }
+    return runBusy([sprintId], async () => {
+      try {
+        const res = await modifySprint({
+          group_id: groupId,
+          sprint_id: sprintId,
+          sprint_name: editForm.sprint_name,
+          sprint_goal: editForm.sprint_goal || null,
+          start_date: new Date(editForm.start_date).toISOString(),
+          end_date: new Date(editForm.end_date).toISOString()
+        });
+        const updated = res.data?.data || res.data;
+        const nextSprints = sprints.map((sprint) => (sprint.id === sprintId ? {...sprint, ...updated} : sprint));
+        setSprints(nextSprints);
+        onSprintsChanged?.(nextSprints);
+        toast.success(t('sprint.updateSuccess'));
+        cancelEdit();
+      } catch {
+        toast.error(t('sprint.updateError'));
+      }
+    });
   };
 
-  const handleStart = async (sprint: Sprint) => {
+  const handleStart = (sprint: Sprint) => {
     if (!permissions.start) return;
 
-    try {
-      const res = await startSprint({group_id: groupId, sprint_id: sprint.id});
-      const updated = res.data?.data || res.data;
-      const nextSprints = sprints.map((item) => (item.id === sprint.id ? {...item, ...updated} : item));
-      setSprints(nextSprints);
-      onSprintsChanged?.(nextSprints);
-      toast.success(t('sprint.startSuccess'));
-    } catch {
-      toast.error(t('sprint.startError'));
-    }
+    return runBusy([sprint.id], async () => {
+      try {
+        const res = await startSprint({group_id: groupId, sprint_id: sprint.id});
+        const updated = res.data?.data || res.data;
+        const nextSprints = sprints.map((item) => (item.id === sprint.id ? {...item, ...updated} : item));
+        setSprints(nextSprints);
+        onSprintsChanged?.(nextSprints);
+        toast.success(t('sprint.startSuccess'));
+      } catch {
+        toast.error(t('sprint.startError'));
+      }
+    });
   };
 
   const handleClose = (sprint: Sprint) => {
@@ -167,24 +178,25 @@ export default function SprintManagerModal({open, onClose, groupId, permissions,
     setCloseTarget(sprint);
   };
 
-  const executeClose = async () => {
+  const executeClose = () => {
     const sprint = closeTarget;
     if (!sprint) return;
-    setCloseTarget(null);
 
-    try {
-      const res = await closeSprint({group_id: groupId, sprint_id: sprint.id});
-      const data = res.data?.data || res.data || {};
-      const unassignedCount = Array.isArray(data.unassigned_task_ids) ? data.unassigned_task_ids.length : 0;
-      const nextSprints = sprints.map((item) =>
-        item.id === sprint.id ? {...item, status: 'CLOSED' as const, closed_at: new Date().toISOString()} : item
-      );
-      setSprints(nextSprints);
-      onSprintsChanged?.(nextSprints);
-      toast.success(t('sprint.closeSuccess', {count: unassignedCount}));
-    } catch {
-      toast.error(t('sprint.closeError'));
-    }
+    return runBusy([sprint.id], async () => {
+      try {
+        const res = await closeSprint({group_id: groupId, sprint_id: sprint.id});
+        const data = res.data?.data || res.data || {};
+        const unassignedCount = Array.isArray(data.unassigned_task_ids) ? data.unassigned_task_ids.length : 0;
+        const nextSprints = sprints.map((item) =>
+          item.id === sprint.id ? {...item, status: 'CLOSED' as const, closed_at: new Date().toISOString()} : item
+        );
+        setSprints(nextSprints);
+        onSprintsChanged?.(nextSprints);
+        toast.success(t('sprint.closeSuccess', {count: unassignedCount}));
+      } catch {
+        toast.error(t('sprint.closeError'));
+      }
+    });
   };
 
   const handleDelete = (sprint: Sprint) => {
@@ -192,20 +204,21 @@ export default function SprintManagerModal({open, onClose, groupId, permissions,
     setDeleteTarget(sprint);
   };
 
-  const executeDelete = async () => {
+  const executeDelete = () => {
     const sprint = deleteTarget;
     if (!sprint) return;
-    setDeleteTarget(null);
 
-    try {
-      await deleteSprint({group_id: groupId, sprint_id: sprint.id});
-      const nextSprints = sprints.filter((item) => item.id !== sprint.id);
-      setSprints(nextSprints);
-      onSprintsChanged?.(nextSprints);
-      toast.success(t('sprint.deleteSuccess'));
-    } catch {
-      toast.error(t('sprint.deleteError'));
-    }
+    return runBusy([sprint.id], async () => {
+      try {
+        await deleteSprint({group_id: groupId, sprint_id: sprint.id});
+        const nextSprints = sprints.filter((item) => item.id !== sprint.id);
+        setSprints(nextSprints);
+        onSprintsChanged?.(nextSprints);
+        toast.success(t('sprint.deleteSuccess'));
+      } catch {
+        toast.error(t('sprint.deleteError'));
+      }
+    });
   };
 
   const inputCls = 'w-full rounded-md border border-border bg-surface-input px-3 py-2 text-sm text-fg outline-none focus-visible:border-border-focus focus-visible:ring-2 focus-visible:ring-accent/50';
@@ -219,9 +232,18 @@ export default function SprintManagerModal({open, onClose, groupId, permissions,
         ) : loading ? (
           <div className="h-20 animate-pulse rounded bg-surface-2" />
         ) : (
-          <div className="flex flex-col gap-3">
+          <ListMotion
+            ids={sprints.map((sprint) => sprint.id)}
+            className="flex flex-col gap-3"
+            whenEmpty={<p className="motion-fade-in text-sm italic text-fg-secondary">{t('sprint.noSprints')}</p>}
+          >
             {sprints.map((sprint) => (
-              <div key={sprint.id} className="rounded-lg border border-border bg-surface-2 px-4 py-3">
+              <div
+                key={sprint.id}
+                data-motion-id={sprint.id}
+                data-busy={busyKeys.has(sprint.id) || undefined}
+                className="rounded-lg border border-border bg-surface-2 px-4 py-3"
+              >
                 {editingId === sprint.id ? (
                   <div className="flex flex-col gap-3">
                     <div>
@@ -314,8 +336,7 @@ export default function SprintManagerModal({open, onClose, groupId, permissions,
                 )}
               </div>
             ))}
-            {sprints.length === 0 && <p className="text-sm italic text-fg-secondary">{t('sprint.noSprints')}</p>}
-          </div>
+          </ListMotion>
         )}
 
         {permissions.create && (
@@ -368,6 +389,7 @@ export default function SprintManagerModal({open, onClose, groupId, permissions,
                 variant="primary"
                 size="sm"
                 startIcon={<Plus size={16} />}
+                loading={isCreating}
                 disabled={!newForm.sprint_name.trim() || !newForm.start_date || !newForm.end_date}
               >
                 {t('sprint.create')}

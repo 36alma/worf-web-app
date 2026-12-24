@@ -6,6 +6,9 @@ import {Task, Sprint} from './types';
 
 interface SortableTaskCardProps {
   task: Task;
+  /** The card's key on the board around it (see `ListMotion`). */
+  motionId: string | undefined;
+  isBusy?: boolean;
   permissions: any;
   onClick: () => void;
   isSelected?: boolean;
@@ -16,6 +19,8 @@ interface SortableTaskCardProps {
 
 export default function SortableTaskCard({
   task,
+  motionId,
+  isBusy,
   permissions,
   onClick,
   isSelected,
@@ -49,6 +54,8 @@ export default function SortableTaskCard({
     <div ref={setNodeRef} style={style} {...attributes}>
       <TaskCard
         task={task}
+        motionId={motionId}
+        isBusy={isBusy}
         permissions={permissions}
         onClick={onClick}
         dragListeners={listeners}

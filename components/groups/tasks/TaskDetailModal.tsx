@@ -2,7 +2,7 @@
 
 import {useState, useEffect, useCallback, useMemo, useRef} from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import * as Tabs from '@radix-ui/react-tabs';
+import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/Tabs';
 import {
   X, Calendar, AlignLeft, History, FileText, ArrowRight,
   Bug, BookOpen, Zap, Layers, CheckSquare, Clock, CalendarCheck,
@@ -18,6 +18,8 @@ import {StatusPill, PriorityPill} from './TaskBadges';
 import {modifyTask, getTaskHistory} from '@/lib/api/tasks';
 import {translateTaskEvent, translateTaskValue} from '@/lib/i18n/taskHistory';
 import {useTranslations} from 'next-intl';
+import {useLingering} from '@/hooks/useLingering';
+import {focusWindow} from '@/lib/utils/focusWindow';
 import {requiredText, optionalText} from '@/lib/validation';
 import toast from 'react-hot-toast';
 import {
@@ -74,10 +76,17 @@ function FieldRow({label, icon, children}: {label: string; icon?: React.ReactNod
   );
 }
 
-export default function TaskDetailModal({
+export default function TaskDetailModal(props: TaskDetailModalProps) {
+  // To close the window the parent clears the task, often with its group and permissions. Until it has slid out it
+  // keeps what it was last open with, so nothing is reloaded for an empty group.
+  const shown = useLingering(props.open && props);
+  return shown?.task ? <TaskDetailWindow {...shown} open={props.open} task={shown.task} /> : null;
+}
+
+function TaskDetailWindow({
   open, onClose, task, groupId, permissions, onUpdateTask,
   groupUsers = [], groupUsersLoading = false, sprints = [],
-}: TaskDetailModalProps) {
+}: TaskDetailModalProps & {task: Task}) {
   const t = useTranslations('tasks');
   const tv = useTranslations('validation');
   const [summary, setSummary] = useState(task?.summary || '');
@@ -194,8 +203,6 @@ export default function TaskDetailModal({
     handleUpdate(field, numValue);
   }, [canEdit, handleUpdate]);
 
-  if (!task) return null;
-
   const handleDragHandleTouchStart = (e: React.TouchEvent) => {
     swipeStartY.current = e.touches[0].clientY;
   };
@@ -250,21 +257,17 @@ export default function TaskDetailModal({
   return (
     <Dialog.Root open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[3px] animate-in fade-in-0 duration-200" />
+        <Dialog.Overlay className="dialog-overlay fixed inset-0 z-50 bg-black/50 backdrop-blur-[3px]" />
 
         {/* Bottom sheet mobilon, full screen md+-on */}
-        <Dialog.Content aria-describedby={undefined} className={[
+        <Dialog.Content aria-describedby={undefined} onOpenAutoFocus={focusWindow} className={[
           // Mobil: bottom sheet
-          'task-detail fixed inset-x-0 bottom-0 z-50 flex flex-col',
-          'max-h-[92dvh] bg-[var(--bg-root)]',
+          'sheet-panel sheet-full task-detail fixed inset-x-0 bottom-0 z-50 flex flex-col',
+          'max-h-[92dvh] bg-[var(--bg-root)] focus:outline-none',
           'rounded-t-2xl border border-[var(--border-subtle)]',
-          'data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom',
-          'data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom',
-          'duration-300',
           // md+: teljes képernyő. inset-0 (nem w-screen/h-screen), hogy a görgetősáv / dvh miatt ne lógjon túl
           'md:inset-0 md:max-h-none',
           'md:rounded-none md:border-none md:shadow-none',
-          'md:data-[state=open]:slide-in-from-bottom-0 md:data-[state=open]:zoom-in-100',
         ].join(' ')}>
 
           {/* Drag handle – csak mobilon */}
@@ -294,35 +297,19 @@ export default function TaskDetailModal({
           </div>
 
           {/* ── Tabs ── */}
-          <Tabs.Root value={activeTab} onValueChange={setActiveTab} className="flex flex-col flex-1 min-h-0">
-            <Tabs.List className="flex w-full shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6">
-              <Tabs.Trigger
-                value="details"
-                className={clsx(
-                  'flex items-center gap-2 px-4 py-2.5 font-medium text-sm transition-all border-b-2 outline-none -mb-px',
-                  activeTab === 'details'
-                    ? 'border-accent text-[var(--text-value)]'
-                    : 'border-transparent text-[var(--text-label)] hover:text-[var(--text-value)] hover:bg-[var(--bg-hover)] rounded-t-lg'
-                )}
-              >
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="flex flex-col flex-1 min-h-0">
+            <TabsList variant="underline" className="w-full shrink-0 bg-[var(--bg-surface)] px-6">
+              <TabsTrigger value="details">
                 <FileText size={15} /> Részletek
-              </Tabs.Trigger>
-              <Tabs.Trigger
-                value="history"
-                className={clsx(
-                  'flex items-center gap-2 px-4 py-2.5 font-medium text-sm transition-all border-b-2 outline-none -mb-px',
-                  activeTab === 'history'
-                    ? 'border-accent text-[var(--text-value)]'
-                    : 'border-transparent text-[var(--text-label)] hover:text-[var(--text-value)] hover:bg-[var(--bg-hover)] rounded-t-lg'
-                )}
-              >
+              </TabsTrigger>
+              <TabsTrigger value="history">
                 <History size={15} /> Aktivitás napló
-              </Tabs.Trigger>
-            </Tabs.List>
+              </TabsTrigger>
+            </TabsList>
 
             {/* ── Details Tab ── */}
             {/* data-[state=inactive]:hidden: a Radix az inaktív panelt is renderelve hagyja (`hidden` attr), de a `flex` osztály felülírja → üresen elvinné a hely felét */}
-            <Tabs.Content value="details" className="flex min-h-0 flex-1 flex-col outline-none data-[state=inactive]:hidden">
+            <TabsContent value="details" className="mt-0 flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden">
               {/* lg alatt egy közös görgető; lg+-on két, egymástól független görgethető oszlop, ami kitölti a teljes magasságot */}
               <div ref={detailsScrollRef} className="min-h-0 flex-1 overflow-y-auto pb-[max(20px,env(safe-area-inset-bottom))] lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden lg:pb-0">
 
@@ -644,10 +631,10 @@ export default function TaskDetailModal({
                   </aside>
 
               </div>
-            </Tabs.Content>
+            </TabsContent>
 
             {/* ── History Tab ── */}
-            <Tabs.Content value="history" className="flex min-h-0 flex-1 flex-col outline-none data-[state=inactive]:hidden">
+            <TabsContent value="history" className="mt-0 flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden">
               <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 pr-5">
               {historyLoading ? (
                 <div className="relative border-l-2 border-[var(--border-subtle)] ml-4 py-2">
@@ -715,8 +702,8 @@ export default function TaskDetailModal({
                 </div>
               )}
               </div>
-            </Tabs.Content>
-          </Tabs.Root>
+            </TabsContent>
+          </Tabs>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

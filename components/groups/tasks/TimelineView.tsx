@@ -97,7 +97,7 @@ function buildWeekSegments(days: Date[]) {
   days.forEach((day) => {
     const monday = startOfWeek(day);
     const key = monday.toISOString();
-    const label = `${formatDayLabel(monday)} het`;
+    const label = `${formatDayLabel(monday)} hét`;
     const last = segments[segments.length - 1];
 
     if (last && last.key === key) {
@@ -366,7 +366,7 @@ export default function TimelineView({
     <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-surface-1">
       <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
         <div>
-          <h2 className="text-lg font-medium text-[var(--text-primary)]">Idovonal</h2>
+          <h2 className="text-lg font-medium text-[var(--text-primary)]">Idővonal</h2>
           <p className="text-sm text-[var(--text-secondary)]">
             {formatRangeDate(start)} - {formatRangeDate(end)}
           </p>
@@ -392,7 +392,7 @@ export default function TimelineView({
                   Feladatok
                 </div>
                 <div className="flex h-12 items-center px-4 text-xs text-[var(--text-tertiary)]">
-                  Summary, status, priority
+                  Összefoglaló, státusz, prioritás
                 </div>
               </div>
 

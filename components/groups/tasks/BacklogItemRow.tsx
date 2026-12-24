@@ -23,11 +23,13 @@ const STATUS_VARIANT: Record<string, BadgeVariant> = {
 
 export interface BacklogItemRowProps {
   task: Task;
+  /** The row's key in the list around it (see `ListMotion`). */
+  motionId?: string;
   permissions: {task: {modify: boolean}};
   onClick: () => void;
 }
 
-export default function BacklogItemRow({task, permissions, onClick}: BacklogItemRowProps) {
+export default function BacklogItemRow({task, motionId, permissions, onClick}: BacklogItemRowProps) {
   const t = useTranslations('tasks');
   const {attributes, listeners, setNodeRef, transform, transition, isDragging} = useSortable({
     id: task.id,
@@ -46,6 +48,7 @@ export default function BacklogItemRow({task, permissions, onClick}: BacklogItem
   return (
     <div
       ref={setNodeRef}
+      data-motion-id={motionId}
       style={style}
       onClick={onClick}
       className={clsx(

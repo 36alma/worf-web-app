@@ -12,10 +12,10 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import EmptyState from '@/components/ui/EmptyState';
 import Skeleton from '@/components/ui/Skeleton';
 import {useGroupMembers} from '@/hooks/useGroupMembers';
+import {usePageTitle} from '@/hooks/usePageTitle';
 import {activatePoll, castVote, closePoll, deletePoll, getPoll} from '@/lib/api/polls';
 import {translatePollApiError} from '@/lib/i18n/polls';
 import {activationBlocker, areResultsVisible, normalizePoll} from '@/lib/polls/model';
-import {useUiStore} from '@/lib/store/uiStore';
 import type {Poll} from '@/lib/polls/types';
 import PollBallot from './PollBallot';
 import PollFormModal from './PollFormModal';
@@ -86,13 +86,7 @@ export default function PollDetailClient({groupId, pollId, permissions}: PollDet
     void load();
   }, [load]);
 
-  // The breadcrumb shows the question instead of the poll id.
-  const setPageTitle = useUiStore((state) => state.setPageTitle);
-  const question = poll?.question ?? '';
-  useEffect(() => {
-    setPageTitle(question);
-    return () => setPageTitle('');
-  }, [question, setPageTitle]);
+  usePageTitle(poll?.question ?? '');
 
   const runAction = async () => {
     const action = pending;
@@ -237,7 +231,7 @@ export default function PollDetailClient({groupId, pollId, permissions}: PollDet
             pollId={poll.id}
             options={poll.options}
             editable={permissions.modify}
-            onChanged={() => void load(true)}
+            onChanged={() => load(true)}
           />
         </>
       )}
@@ -270,7 +264,7 @@ export default function PollDetailClient({groupId, pollId, permissions}: PollDet
             <Notice icon={<Info className="h-4 w-4" />}>{t('results.hidden')}</Notice>
             {/* The ballot already lists the options; otherwise show them read-only. */}
             {!canVote && (
-              <PollOptionsEditor groupId={groupId} pollId={poll.id} options={poll.options} editable={false} onChanged={() => undefined} />
+              <PollOptionsEditor groupId={groupId} pollId={poll.id} options={poll.options} editable={false} />
             )}
           </>
         ))}

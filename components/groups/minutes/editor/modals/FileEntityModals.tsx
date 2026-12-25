@@ -21,13 +21,15 @@ const toChips = (items: UploadItem[]): ChipRef[] =>
 
 /** The Files page's own dialogs: `UploadDialog` to upload, `NameDialog` to rename, `FileDetailSheet` (+ `PreviewModal`) to open a chip. */
 export default function FileEntityModals(props: EntityHostProps) {
-  const {ctx, request, onDone} = props;
-  if (request.mode === 'create') return <FileUpload groupId={ctx.groupId} onDone={onDone} />;
-  if (request.mode === 'modify') return <FileRename fileId={request.item.id} name={request.item.label} onDone={onDone} />;
-  return <FileView fileId={request.ref.id} onDone={onDone} />;
+  const {open, ctx, request, onDone} = props;
+  if (request.mode === 'create') return <FileUpload open={open} groupId={ctx.groupId} onDone={onDone} />;
+  if (request.mode === 'modify') return <FileRename open={open} fileId={request.item.id} name={request.item.label} onDone={onDone} />;
+  return <FileView open={open} fileId={request.ref.id} onDone={onDone} />;
 }
 
-function FileUpload({groupId, onDone}: {groupId: string; onDone: EntityHostProps['onDone']}) {
+type WindowProps = Pick<EntityHostProps, 'open' | 'onDone'>;
+
+function FileUpload({open, groupId, onDone}: WindowProps & {groupId: string}) {
   const queue = useUploadQueue({mode: 'group', groupId});
   const {items} = queue;
 
@@ -39,7 +41,7 @@ function FileUpload({groupId, onDone}: {groupId: string; onDone: EntityHostProps
 
   return (
     <UploadDialog
-      open
+      open={open}
       onClose={() => onDone(toChips(items))}
       enqueue={queue.enqueue}
       items={items}
@@ -49,11 +51,11 @@ function FileUpload({groupId, onDone}: {groupId: string; onDone: EntityHostProps
   );
 }
 
-function FileRename({fileId, name, onDone}: {fileId: string; name: string; onDone: EntityHostProps['onDone']}) {
+function FileRename({open, fileId, name, onDone}: WindowProps & {fileId: string; name: string}) {
   const t = useTranslations('files');
   return (
     <NameDialog
-      open
+      open={open}
       title={t('rename.fileTitle')}
       label={t('rename.label')}
       initialValue={name}
@@ -72,7 +74,7 @@ function FileRename({fileId, name, onDone}: {fileId: string; name: string; onDon
   );
 }
 
-function FileView({fileId, onDone}: {fileId: string; onDone: EntityHostProps['onDone']}) {
+function FileView({open, fileId, onDone}: WindowProps & {fileId: string}) {
   const reportOpenError = useOpenErrorToast();
   const [metadata, setMetadata] = useState<FileMetadataResponse | null>(null);
   const [previewing, setPreviewing] = useState(false);
@@ -111,14 +113,14 @@ function FileView({fileId, onDone}: {fileId: string; onDone: EntityHostProps['on
   return (
     <>
       <FileDetailSheet
-        fileId={fileId}
+        fileId={open ? fileId : null}
         onClose={() => onDone()}
         onDeleted={() => onDone()}
         onPreview={() => setPreviewing(true)}
       />
       <PreviewModal
         files={[entry]}
-        currentFileId={previewing ? fileId : null}
+        currentFileId={open && previewing ? fileId : null}
         onNavigate={() => undefined}
         onClose={() => setPreviewing(false)}
         onOpenDetails={() => setPreviewing(false)}

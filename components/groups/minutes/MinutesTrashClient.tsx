@@ -7,15 +7,18 @@ import {ArrowLeft, Undo2} from 'lucide-react';
 import toast from 'react-hot-toast';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
+import ListMotion from '@/components/ui/ListMotion';
 import Skeleton from '@/components/ui/Skeleton';
 import MinutesArchivedBadge from './MinutesArchivedBadge';
 import MinutesStatusBadge from './MinutesStatusBadge';
 import MinutesTagChips from './MinutesTagChips';
 import {formatDateTime} from './minutesDates';
-import type {MinutesTrashResponse, TrashedMinutes} from './types';
+import {minutesKey, type MinutesTrashResponse, type TrashedMinutes} from './types';
+import {useBusyKeys} from '@/hooks/useBusyKeys';
 import {useGroupMembers} from '@/hooks/useGroupMembers';
 import {listMinutesTrash, restoreDeletedMinutes} from '@/lib/api/minutes';
 import {extractMinutesErrorCode, translateMinutesApiError} from '@/lib/i18n/minutes';
+import {stableKeys} from '@/lib/utils/stableKeys';
 
 const PAGE_SIZE = 20;
 
@@ -35,7 +38,7 @@ export default function MinutesTrashClient({groupId}: MinutesTrashClientProps) {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [restoringId, setRestoringId] = useState<string | null>(null);
+  const {busyKeys, runBusy} = useBusyKeys();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -64,8 +67,8 @@ export default function MinutesTrashClient({groupId}: MinutesTrashClientProps) {
       const {data} = await listMinutesTrash({group_id: groupId, page_number: page, load_number: PAGE_SIZE});
       const payload = data as MinutesTrashResponse;
       setItems((current) => {
-        const known = new Set(current.map((item) => item.id));
-        return [...current, ...(payload.minutes ?? []).filter((item) => !known.has(item.id))];
+        const known = new Set(current.map(minutesKey));
+        return [...current, ...(payload.minutes ?? []).filter((item) => !known.has(minutesKey(item)))];
       });
       setTotal(payload.total_minutes ?? 0);
     } catch (error) {
@@ -75,28 +78,28 @@ export default function MinutesTrashClient({groupId}: MinutesTrashClientProps) {
     }
   };
 
-  const handleRestore = async (item: TrashedMinutes) => {
-    setRestoringId(item.id);
-    try {
-      await restoreDeletedMinutes({group_id: groupId, minutes_id: item.id});
-      toast.success(t('trash.restored_toast'));
-      setItems((current) => current.filter((row) => row.id !== item.id));
-      setTotal((current) => Math.max(0, current - 1));
-    } catch (error) {
-      // Here "in progress" means the chain already has a live version — the generic wording talks about finishing it.
-      const message =
-        extractMinutesErrorCode(error) === 'restore_version_in_progress'
-          ? t('trash.restore_blocked')
-          : translateMinutesApiError(t, error, 'errors.default');
-      toast.error(message);
-    } finally {
-      setRestoringId(null);
-    }
-  };
+  const handleRestore = (item: TrashedMinutes) =>
+    runBusy([minutesKey(item)], async () => {
+      try {
+        await restoreDeletedMinutes({group_id: groupId, minutes_id: item.id});
+        toast.success(t('trash.restored_toast'));
+        setItems((current) => current.filter((row) => row !== item));
+        setTotal((current) => Math.max(0, current - 1));
+      } catch (error) {
+        // Here "in progress" means the chain already has a live version — the generic wording talks about finishing it.
+        const message =
+          extractMinutesErrorCode(error) === 'restore_version_in_progress'
+            ? t('trash.restore_blocked')
+            : translateMinutesApiError(t, error, 'errors.default');
+        toast.error(message);
+      }
+    });
 
   // `deleted_by_id` is the User-codec id — the same one the member list carries as `user_id`.
   const deletedBy = (item: TrashedMinutes): string =>
     members.find((m) => m.user_id === item.deleted_by_id)?.full_name?.trim() || t('participants.unknown_name');
+
+  const keys = stableKeys(items, minutesKey);
 
   return (
     <section className="flex min-h-0 w-full flex-1 flex-col gap-4">
@@ -117,15 +120,16 @@ export default function MinutesTrashClient({groupId}: MinutesTrashClientProps) {
           <Skeleton className="h-20 w-full" />
           <Skeleton className="h-20 w-full" />
         </div>
-      ) : items.length === 0 ? (
-        <EmptyState>{t('trash.empty')}</EmptyState>
       ) : (
-        <ul className="space-y-2">
-          {items.map((item) => {
+        <ListMotion as="ul" ids={keys} className="space-y-2" whenEmpty={<EmptyState>{t('trash.empty')}</EmptyState>}>
+          {items.map((item, index) => {
             const expired = new Date(item.restorable_until).getTime() < Date.now();
+            const isBusy = busyKeys.has(minutesKey(item));
             return (
               <li
-                key={item.id}
+                key={keys[index]}
+                data-motion-id={keys[index]}
+                data-busy={isBusy || undefined}
                 className="flex flex-col gap-3 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="min-w-0 space-y-1">
@@ -155,8 +159,7 @@ export default function MinutesTrashClient({groupId}: MinutesTrashClientProps) {
                   variant="secondary"
                   size="sm"
                   className="shrink-0"
-                  loading={restoringId === item.id}
-                  disabled={!!restoringId}
+                  loading={isBusy}
                   startIcon={<Undo2 className="h-4 w-4" />}
                   onClick={() => void handleRestore(item)}
                 >
@@ -165,7 +168,7 @@ export default function MinutesTrashClient({groupId}: MinutesTrashClientProps) {
               </li>
             );
           })}
-        </ul>
+        </ListMotion>
       )}
 
       {!loading && items.length < total && (

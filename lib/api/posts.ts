@@ -244,7 +244,7 @@ export const getPostPanel = (
     load_post_number = 50,
     status,
     tag_id
-  }: { page_number?: number; load_post_number?: number; status?: string; tag_id?: string } = {}
+  }: { page_number?: number; load_post_number?: number; status?: PostWriteStatus; tag_id?: string } = {}
 ) =>
   postScoped('panel', groupId, {
     page_number,

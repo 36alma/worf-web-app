@@ -5,9 +5,14 @@ import {useTranslations} from 'next-intl';
 import {AlertTriangle, Plus, RefreshCw, Trash2} from 'lucide-react';
 import toast from 'react-hot-toast';
 import Button from '@/components/ui/Button';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import ListMotion from '@/components/ui/ListMotion';
 import {Input} from '@/components/ui/Input';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
 import {translateMinutesApiError, translateMinutesErrorCode, translateParticipantRole} from '@/lib/i18n/minutes';
+import {useBusyKeys} from '@/hooks/useBusyKeys';
+import {useLingering} from '@/hooks/useLingering';
+import {stableKeys} from '@/lib/utils/stableKeys';
 import {addParticipant, removeParticipant} from '@/lib/api/minutes';
 import {PARTICIPANT_ROLES, type MinutesParticipant, type ParticipantRole} from './types';
 import type {GroupUser} from '@/components/groups/tasks/types';
@@ -46,7 +51,13 @@ export default function ParticipantsPanel({
   const [freeTextName, setFreeTextName] = useState('');
   const [role, setRole] = useState<ParticipantRole>('ATTENDEE');
   const [importOpen, setImportOpen] = useState(false);
+  const importMounted = useLingering(importOpen);
   const [adding, setAdding] = useState(false);
+  const {busyKeys, runBusy} = useBusyKeys();
+  const [removeTarget, setRemoveTarget] = useState<MinutesParticipant | null>(null);
+
+  const nameOf = (participant: MinutesParticipant) => participantName(participant, members, t('participants.unknown_name'));
+  const keys = stableKeys(participants, nameOf);
 
   // A witness has to be a registered, eligible member, so that role gets its own candidate picker.
   const witnessMode = role === 'WITNESS';
@@ -82,15 +93,15 @@ export default function ParticipantsPanel({
     }
   };
 
-  const handleRemove = async (participantId: string) => {
-    if (!window.confirm(t('participants.remove_confirm'))) return;
-    try {
-      await removeParticipant({group_id: groupId, participant_id: participantId});
-      onChange(participants.filter((p) => p.id !== participantId));
-    } catch (error) {
-      toast.error(translateMinutesApiError(t, error, 'errors.default'));
-    }
-  };
+  const handleRemove = (participant: MinutesParticipant) =>
+    runBusy([participant.id], async () => {
+      try {
+        await removeParticipant({group_id: groupId, participant_id: participant.id});
+        onChange(participants.filter((p) => p.id !== participant.id));
+      } catch (error) {
+        toast.error(translateMinutesApiError(t, error, 'errors.default'));
+      }
+    });
 
   return (
     <div className="space-y-3 rounded-xl border border-[var(--border-default)] p-4">
@@ -103,8 +114,9 @@ export default function ParticipantsPanel({
         )}
       </div>
 
-      {importOpen && calendarEventId && (
+      {importMounted && calendarEventId && (
         <ParticipantCalendarImportModal
+          open={importOpen}
           groupId={groupId}
           minutesId={minutesId}
           calendarEventId={calendarEventId}
@@ -115,24 +127,26 @@ export default function ParticipantsPanel({
           }}
         />
       )}
-      <ul className="space-y-1">
-        {participants.map((p) => {
+      <ListMotion as="ul" ids={keys} className="space-y-1">
+        {participants.map((p, index) => {
           const flagged = witnessFlags.has(p.id);
           const flagText = flagged
             ? translateMinutesErrorCode(t, witnessFlags.get(p.id) ?? null) ?? t('participants.witness_ineligible')
             : null;
           return (
             <li
-              key={p.id}
+              key={keys[index]}
+              data-motion-id={keys[index]}
+              data-busy={busyKeys.has(p.id) || undefined}
               className={
                 flagged
                   ? 'flex items-center justify-between rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-sm text-[var(--text-primary)] dark:border-amber-800 dark:bg-amber-900/30'
-                  : 'flex items-center justify-between text-sm text-[var(--text-primary)]'
+                  : 'flex items-center justify-between rounded-lg text-sm text-[var(--text-primary)]'
               }
             >
               <div className="min-w-0">
                 <span>
-                  {participantName(p, members, t('participants.unknown_name'))}
+                  {nameOf(p)}
                   {' — '}
                   {translateParticipantRole(t, p.role)}
                 </span>
@@ -144,14 +158,25 @@ export default function ParticipantsPanel({
                 )}
               </div>
               {editable && (
-                <Button variant="ghost" size="sm" onClick={() => handleRemove(p.id)} aria-label={t('participants.remove')}>
+                <Button variant="ghost" size="sm" onClick={() => setRemoveTarget(p)} aria-label={t('participants.remove')}>
                   <Trash2 className="h-4 w-4" />
                 </Button>
               )}
             </li>
           );
         })}
-      </ul>
+      </ListMotion>
+
+      <ConfirmDialog
+        open={removeTarget !== null}
+        title={t('participants.remove_confirm')}
+        message={removeTarget ? nameOf(removeTarget) : ''}
+        confirmLabel={t('participants.remove')}
+        onCancel={() => setRemoveTarget(null)}
+        onConfirm={() => {
+          if (removeTarget) void handleRemove(removeTarget);
+        }}
+      />
 
       {editable && (
         <div className="space-y-2">

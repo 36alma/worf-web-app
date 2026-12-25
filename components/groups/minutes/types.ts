@@ -123,6 +123,9 @@ export interface MeetingMinutes {
   deleted_at?: string | null;
 }
 
+/** Tells a record apart from the others in every response; its `id` is encrypted afresh each time. */
+export const minutesKey = (minutes: Pick<MeetingMinutes, 'created_at' | 'version'>): string => `${minutes.created_at}|${minutes.version}`;
+
 /** An item of `trash/list`: the `list` header fields plus who/when deleted it and until when it can be restored. */
 export interface TrashedMinutes extends MeetingMinutes {
   deleted_at: string;

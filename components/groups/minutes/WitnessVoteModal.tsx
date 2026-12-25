@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
 import {Textarea} from '@/components/ui/Textarea';
+import {useLingering} from '@/hooks/useLingering';
 import {castWitnessVote} from '@/lib/api/minutes';
 import {translateMinutesApiError} from '@/lib/i18n/minutes';
 import type {MinutesStatus} from './types';
@@ -25,14 +26,15 @@ export interface WitnessVoteModalProps {
 }
 
 /** Confirms an APPROVE, or collects the mandatory reason for a REJECT, then calls `witness/vote`. */
-export default function WitnessVoteModal({decision, groupId, minutesId, subject, version, onClose, onVoted}: WitnessVoteModalProps) {
+export default function WitnessVoteModal({decision: currentDecision, groupId, minutesId, subject, version, onClose, onVoted}: WitnessVoteModalProps) {
   const t = useTranslations('group_minutes');
+  const decision = useLingering(currentDecision);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (decision) setReason('');
-  }, [decision]);
+    if (currentDecision) setReason('');
+  }, [currentDecision]);
 
   if (!decision) return null;
 
@@ -76,7 +78,7 @@ export default function WitnessVoteModal({decision, groupId, minutesId, subject,
   };
 
   return (
-    <Modal open title={t(isReject ? 'witness.reject_title' : 'witness.approve_title')} onClose={close}>
+    <Modal open={currentDecision !== null} title={t(isReject ? 'witness.reject_title' : 'witness.approve_title')} onClose={close}>
       <div className="space-y-4">
         {isReject ? (
           <>

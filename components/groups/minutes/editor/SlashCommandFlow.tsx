@@ -1,12 +1,13 @@
 'use client';
 
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {useTranslations} from 'next-intl';
 import toast from 'react-hot-toast';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import {Input} from '@/components/ui/Input';
+import {useLingering} from '@/hooks/useLingering';
 import type {ActionName, PaletteAction, PaletteCommand} from '@/lib/api/palette';
 import {translateMinutesApiError} from '@/lib/i18n/minutes';
 import type {ActionTrigger} from './slashCommandExtension';
@@ -36,11 +37,18 @@ const statusOf = (error: unknown) => (error as {response?: {status?: number}} | 
  * `create` (the entity's own form) and `reference` replace the trigger text with chips; `modify`
  * (the entity's edit form), `delete` and cancel just remove it.
  */
-export default function SlashCommandFlow({ctx, commands, trigger, onFinished, onForbidden}: SlashCommandFlowProps) {
+export default function SlashCommandFlow({ctx, commands, trigger: activeTrigger, onFinished, onForbidden}: SlashCommandFlowProps) {
   const t = useTranslations('group_minutes');
   const modals = useEntityModals();
   const [stage, setStage] = useState<Stage>({kind: 'actions'});
   const [busy, setBusy] = useState(false);
+  /** The trigger already dealt with. A confirmed deletion ends the flow twice: when its dialog closes and when it is done. */
+  const finished = useRef<ActionTrigger | null>(null);
+
+  // Every window stays until its closing animation is over, so one step fades into the next.
+  const trigger = useLingering(activeTrigger);
+  const picking = useLingering(stage.kind === 'picker' && stage);
+  const confirming = useLingering(stage.kind === 'confirm' && stage);
 
   const command = trigger ? commands.find((c) => c.name === trigger.command) : undefined;
   const adapter = trigger ? ENTITY_ADAPTERS[trigger.command] : undefined;
@@ -52,14 +60,15 @@ export default function SlashCommandFlow({ctx, commands, trigger, onFinished, on
 
   const finish = useCallback(
     (chips: ChipRef[] = []) => {
-      if (!trigger) return;
+      if (!activeTrigger || finished.current === activeTrigger) return;
+      finished.current = activeTrigger;
       // The modal may outlive the editor (navigation while it was open).
-      if (!trigger.editor.isDestroyed) {
-        const chain = trigger.editor.chain().focus();
+      if (!activeTrigger.editor.isDestroyed) {
+        const chain = activeTrigger.editor.chain().focus();
         if (chips.length > 0) {
           chain
             .insertContentAt(
-              trigger.range,
+              activeTrigger.range,
               chips.flatMap((chip) => [
                 {type: 'commandChip', attrs: {commandType: chip.type, commandId: chip.id, label: chip.label}},
                 {type: 'text', text: ' '}
@@ -67,12 +76,12 @@ export default function SlashCommandFlow({ctx, commands, trigger, onFinished, on
             )
             .run();
         } else {
-          chain.deleteRange(trigger.range).run();
+          chain.deleteRange(activeTrigger.range).run();
         }
       }
       onFinished();
     },
-    [trigger, onFinished]
+    [activeTrigger, onFinished]
   );
 
   const handleError = useCallback(
@@ -118,40 +127,42 @@ export default function SlashCommandFlow({ctx, commands, trigger, onFinished, on
     }
   };
 
+  const open = activeTrigger !== null;
+
   return (
     <>
-      {stage.kind === 'actions' && (
-        <ActionPicker
-          title={command.title}
-          actions={command.actions}
-          disabled={busy}
-          onSelect={(action) => void chooseAction(action)}
-          onCancel={() => finish()}
-        />
-      )}
+      <ActionPicker
+        open={open && stage.kind === 'actions'}
+        title={command.title}
+        actions={command.actions}
+        disabled={busy}
+        onSelect={(action) => void chooseAction(action)}
+        onCancel={() => finish()}
+      />
 
-      {stage.kind === 'picker' && (
+      {picking && (
         <ItemPicker
-          title={command.actions.find((a) => a.action === stage.action)?.title ?? command.title}
+          open={open && stage.kind === 'picker'}
+          title={command.actions.find((a) => a.action === picking.action)?.title ?? command.title}
           ctx={ctx}
           command={command}
-          action={stage.action}
-          ownerOnly={Boolean(adapter.ownerOnly) && stage.action !== 'reference'}
-          onPick={(item) => void onPicked(item, stage.action)}
+          action={picking.action}
+          ownerOnly={Boolean(adapter.ownerOnly) && picking.action !== 'reference'}
+          onPick={(item) => void onPicked(item, picking.action)}
           onCancel={() => finish()}
           onError={handleError}
         />
       )}
 
-      {stage.kind === 'confirm' && (
+      {confirming && (
         <ConfirmDialog
-          open
+          open={open && stage.kind === 'confirm'}
           title={t('editor.flow.confirm_delete_title')}
-          message={t('editor.flow.confirm_delete', {label: stage.item.label})}
+          message={t('editor.flow.confirm_delete', {label: confirming.item.label})}
           cancelLabel={t('form.cancel')}
           confirmLabel={t('editor.flow.yes_delete')}
           onCancel={() => finish()}
-          onConfirm={() => !busy && void confirmDelete(stage.item)}
+          onConfirm={() => !busy && void confirmDelete(confirming.item)}
         />
       )}
     </>
@@ -161,12 +172,14 @@ export default function SlashCommandFlow({ctx, commands, trigger, onFinished, on
 // ------------------------------------------------------------------ action picker (modal)
 
 function ActionPicker({
+  open,
   title,
   actions,
   disabled,
   onSelect,
   onCancel
 }: {
+  open: boolean;
   title: string;
   actions: PaletteAction[];
   disabled: boolean;
@@ -176,6 +189,7 @@ function ActionPicker({
   const [index, setIndex] = useState(0);
 
   useEffect(() => {
+    if (!open) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'ArrowDown') {
         event.preventDefault();
@@ -190,11 +204,11 @@ function ActionPicker({
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [actions, index, disabled, onSelect]);
+  }, [open, actions, index, disabled, onSelect]);
 
   // Esc / click outside are handled by the Modal (→ onCancel removes the trigger text).
   return (
-    <Modal open title={title} onClose={onCancel}>
+    <Modal open={open} title={title} onClose={onCancel}>
       <div className="space-y-1 p-4 md:p-6" role="menu">
         {actions.map((action, i) => (
           <button
@@ -217,6 +231,7 @@ function ActionPicker({
 // ------------------------------------------------------------------ item picker
 
 function ItemPicker({
+  open,
   title,
   ctx,
   command,
@@ -226,6 +241,7 @@ function ItemPicker({
   onCancel,
   onError
 }: {
+  open: boolean;
   title: string;
   ctx: EditorContext;
   command: PaletteCommand;
@@ -274,7 +290,7 @@ function ItemPicker({
   });
 
   return (
-    <Modal open title={title} onClose={onCancel}>
+    <Modal open={open} title={title} onClose={onCancel}>
       <div className="space-y-3 p-4 md:p-6">
         <Input
           autoFocus

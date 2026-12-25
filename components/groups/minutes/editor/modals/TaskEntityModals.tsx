@@ -13,7 +13,7 @@ import type {ChipRef} from '../entities';
 import {useOpenErrorToast, type EntityHostProps} from './shared';
 
 /** The task pages' own modals: `TaskFormModal` to create/edit, `TaskDetailModal` to open a chip. */
-export default function TaskEntityModals({ctx, request, onDone}: EntityHostProps) {
+export default function TaskEntityModals({open, ctx, request, onDone}: EntityHostProps) {
   const {groupId} = ctx;
   const {hasPermission} = useGroupPermission();
   const reportOpenError = useOpenErrorToast();
@@ -76,7 +76,7 @@ export default function TaskEntityModals({ctx, request, onDone}: EntityHostProps
   if (request.mode === 'create') {
     return (
       <TaskFormModal
-        open
+        open={open}
         groupId={groupId}
         {...lookups}
         onCreated={(created) => {
@@ -91,12 +91,12 @@ export default function TaskEntityModals({ctx, request, onDone}: EntityHostProps
   if (!task) return null;
 
   if (request.mode === 'modify') {
-    return <TaskFormModal open groupId={groupId} initialData={task} {...lookups} onSuccess={() => undefined} onClose={() => onDone()} />;
+    return <TaskFormModal open={open} groupId={groupId} initialData={task} {...lookups} onSuccess={() => undefined} onClose={() => onDone()} />;
   }
 
   return (
     <TaskDetailModal
-      open
+      open={open}
       task={task}
       groupId={groupId}
       permissions={{

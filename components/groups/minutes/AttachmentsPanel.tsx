@@ -5,10 +5,14 @@ import {useTranslations} from 'next-intl';
 import {Download, FileDown, Paperclip, Trash2} from 'lucide-react';
 import toast from 'react-hot-toast';
 import Button from '@/components/ui/Button';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import ListMotion from '@/components/ui/ListMotion';
+import {useBusyKeys} from '@/hooks/useBusyKeys';
 import {buildDownloadUrl, requestDownload} from '@/lib/api/files';
 import {uploadFile} from '@/lib/utils/uploadFile';
 import {exportMinutesPdf, linkAttachment, unlinkAttachment} from '@/lib/api/minutes';
 import {translateMinutesApiError} from '@/lib/i18n/minutes';
+import {stableKeys} from '@/lib/utils/stableKeys';
 import type {MinutesAttachment, MinutesExportResult} from './types';
 
 export interface AttachmentsPanelProps {
@@ -24,6 +28,8 @@ export interface AttachmentsPanelProps {
   onExported?: () => void;
 }
 
+const attachmentName = (attachment: MinutesAttachment) => attachment.label ?? attachment.original_name ?? attachment.file_id;
+
 export default function AttachmentsPanel({
   groupId,
   minutesId,
@@ -34,10 +40,13 @@ export default function AttachmentsPanel({
 }: AttachmentsPanelProps) {
   const t = useTranslations('group_minutes');
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
+  const [running, setRunning] = useState<'upload' | 'export' | null>(null);
+  const {busyKeys, runBusy} = useBusyKeys();
+  const [removeTarget, setRemoveTarget] = useState<MinutesAttachment | null>(null);
+  const keys = stableKeys(attachments, attachmentName);
 
   const handleUpload = async (file: File) => {
-    setBusy(true);
+    setRunning('upload');
     try {
       const fileId = await uploadFile(file, {scope: 'group', groupId});
       const {data} = await linkAttachment({group_id: groupId, minutes_id: minutesId, file_id: fileId, label: file.name});
@@ -46,19 +55,19 @@ export default function AttachmentsPanel({
     } catch (error) {
       toast.error(translateMinutesApiError(t, error, 'errors.default'));
     } finally {
-      setBusy(false);
+      setRunning(null);
     }
   };
 
-  const handleRemove = async (attachmentId: string) => {
-    if (!window.confirm(t('attachments.remove_confirm'))) return;
-    try {
-      await unlinkAttachment({group_id: groupId, attachment_id: attachmentId});
-      onChange(attachments.filter((a) => a.id !== attachmentId));
-    } catch (error) {
-      toast.error(translateMinutesApiError(t, error, 'errors.default'));
-    }
-  };
+  const handleRemove = (attachment: MinutesAttachment) =>
+    runBusy([attachment.id], async () => {
+      try {
+        await unlinkAttachment({group_id: groupId, attachment_id: attachment.id});
+        onChange(attachments.filter((a) => a.id !== attachment.id));
+      } catch (error) {
+        toast.error(translateMinutesApiError(t, error, 'errors.default'));
+      }
+    });
 
   const handleDownload = async (fileId: string) => {
     try {
@@ -70,7 +79,7 @@ export default function AttachmentsPanel({
   };
 
   const handleExportPdf = async () => {
-    setBusy(true);
+    setRunning('export');
     try {
       const {data} = await exportMinutesPdf({group_id: groupId, minutes_id: minutesId});
       const {file_id: fileId, cached} = data as MinutesExportResult;
@@ -89,23 +98,31 @@ export default function AttachmentsPanel({
     } catch (error) {
       toast.error(translateMinutesApiError(t, error, 'errors.default'));
     } finally {
-      setBusy(false);
+      setRunning(null);
     }
   };
 
   return (
     <div className="space-y-3 rounded-xl border border-[var(--border-default)] p-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold text-[var(--text-primary)]">{t('attachments.title')}</h2>
-        <div className="flex gap-2">
-          <Button variant="ghost" size="sm" disabled={busy} onClick={handleExportPdf} startIcon={<FileDown className="h-4 w-4" />}>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            loading={running === 'export'}
+            disabled={running !== null}
+            onClick={handleExportPdf}
+            startIcon={<FileDown className="h-4 w-4" />}
+          >
             {t('attachments.export_pdf')}
           </Button>
           {canManage && (
             <Button
               variant="ghost"
               size="sm"
-              disabled={busy}
+              loading={running === 'upload'}
+              disabled={running !== null}
               onClick={() => fileInputRef.current?.click()}
               startIcon={<Paperclip className="h-4 w-4" />}
             >
@@ -124,28 +141,44 @@ export default function AttachmentsPanel({
           e.target.value = '';
         }}
       />
-      <ul className="space-y-1 text-sm text-[var(--text-primary)]">
-        {attachments.map((a) => (
-          <li key={a.id} className="flex items-center justify-between">
+      <ListMotion as="ul" ids={keys} className="space-y-1 text-sm text-[var(--text-primary)]">
+        {attachments.map((a, index) => (
+          <li
+            key={keys[index]}
+            data-motion-id={keys[index]}
+            data-busy={busyKeys.has(a.id) || undefined}
+            className="flex items-center justify-between rounded-md"
+          >
             <span className="min-w-0 truncate">
-              {a.label ?? a.original_name ?? a.file_id}
+              {attachmentName(a)}
               {a.original_name && a.label && a.label !== a.original_name && (
                 <span className="ml-2 text-xs text-[var(--text-tertiary)]">{a.original_name}</span>
               )}
             </span>
             <div className="flex items-center gap-1">
-              <Button variant="ghost" size="sm" onClick={() => handleDownload(a.file_id)}>
+              <Button variant="ghost" size="sm" onClick={() => handleDownload(a.file_id)} aria-label={t('attachments.download')}>
                 <Download className="h-4 w-4" />
               </Button>
               {canManage && (
-                <Button variant="ghost" size="sm" onClick={() => handleRemove(a.id)}>
+                <Button variant="ghost" size="sm" onClick={() => setRemoveTarget(a)} aria-label={t('attachments.remove')}>
                   <Trash2 className="h-4 w-4" />
                 </Button>
               )}
             </div>
           </li>
         ))}
-      </ul>
+      </ListMotion>
+
+      <ConfirmDialog
+        open={removeTarget !== null}
+        title={t('attachments.remove_confirm')}
+        message={removeTarget ? attachmentName(removeTarget) : ''}
+        confirmLabel={t('attachments.remove')}
+        onCancel={() => setRemoveTarget(null)}
+        onConfirm={() => {
+          if (removeTarget) void handleRemove(removeTarget);
+        }}
+      />
     </div>
   );
 }

@@ -32,7 +32,7 @@ export default function PendingWitnessCard() {
   const groupLabel = (item: {group_id: string; group_name?: string | null}) => item.group_name ?? groupNames[item.group_id];
 
   return (
-    <Card className="p-5">
+    <Card data-snow-catch className="p-4 sm:p-5">
       <div className="mb-4 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-section text-fg">
           <BellRing size={16} strokeWidth={1.75} />
@@ -61,17 +61,17 @@ export default function PendingWitnessCard() {
               <li key={item.id}>
                 <Link
                   href={`/${locale}/groups/${encodeURIComponent(item.group_id)}/minutes/${encodeURIComponent(item.id)}`}
-                  className="flex items-center justify-between gap-3 rounded-md p-3 transition-colors hover:bg-surface-hover"
+                  className="flex flex-col gap-2 rounded-md p-3 transition-colors hover:bg-surface-hover sm:flex-row sm:items-center sm:justify-between sm:gap-3"
                 >
                   <span className="min-w-0">
-                    <span className="block truncate text-[13px] font-medium text-fg">{item.subject}</span>
-                    <span className="block truncate text-caption text-fg-muted">
+                    <span className="break-words text-[13px] font-medium text-fg max-sm:line-clamp-2 sm:block sm:truncate">{item.subject}</span>
+                    <span className="break-words text-caption text-fg-muted max-sm:line-clamp-2 sm:block sm:truncate">
                       {groupLabel(item) ? `${groupLabel(item)} · ` : ''}
                       {formatDateTime(item.meeting_date, locale)}
                       {item.version > 1 ? ` · ${t('list.version_label', {version: item.version})}` : ''}
                     </span>
                   </span>
-                  <span className="shrink-0 rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:border-amber-700 dark:bg-amber-900/40 dark:text-amber-200">
+                  <span className="shrink-0 self-start rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:border-amber-700 dark:bg-amber-900/40 dark:text-amber-200 sm:self-auto">
                     {t('list.awaiting_you')}
                   </span>
                 </Link>

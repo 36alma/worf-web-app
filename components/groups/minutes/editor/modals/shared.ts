@@ -9,6 +9,8 @@ export type EntityModalRequest =
   | {mode: 'view'; ref: ChipRef};
 
 export interface EntityHostProps {
+  /** Turns false once the request has ended; the host stays mounted for a moment so its window can close with an animation. */
+  open: boolean;
   ctx: EditorContext;
   request: EntityModalRequest;
   /** Ends the request. `chips` are the records a `create` produced — omit (or pass none) on cancel, modify and view. */

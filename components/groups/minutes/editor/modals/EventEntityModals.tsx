@@ -16,7 +16,7 @@ const toEventItem = (raw: Record<string, any>): GroupCalendarEventItem | null =>
   mapEventsPayload([raw], String(raw.group_calendar_id ?? ''))[0] ?? null;
 
 /** The calendar page's own modals: `EventFormModal` to create/edit, `EventViewModal` to open a chip. */
-export default function EventEntityModals({ctx, request, onDone}: EntityHostProps) {
+export default function EventEntityModals({open, ctx, request, onDone}: EntityHostProps) {
   const locale: SupportedLocale = ctx.locale === 'en' ? 'en' : 'hu';
   const copy = useMemo(() => getCalendarCopy(locale), [locale]);
   const {hasPermission} = useGroupPermission();
@@ -90,7 +90,7 @@ export default function EventEntityModals({ctx, request, onDone}: EntityHostProp
     if (!calendars) return null;
     return (
       <EventFormModal
-        open
+        open={open}
         mode="create"
         copy={copy}
         locale={locale}
@@ -114,47 +114,46 @@ export default function EventEntityModals({ctx, request, onDone}: EntityHostProp
 
   if (!event) return null;
 
-  if (phase === 'view') {
-    return (
-      <EventViewModal
-        open
-        locale={locale}
-        groupId={ctx.groupId}
+  return (
+    <>
+      {request.mode === 'view' && (
+        <EventViewModal
+          open={open && phase === 'view'}
+          locale={locale}
+          groupId={ctx.groupId}
+          copy={copy}
+          event={event}
+          canManageEvents={hasPermission('group.calendar.event.write')}
+          permissions={{
+            canRsvp: hasPermission('group.calendar.event.rsvp'),
+            canInvite: hasPermission('group.calendar.event.invite'),
+            canReadAttendance: hasPermission('group.calendar.event.attendance.read'),
+            canMarkAttendance: hasPermission('group.calendar.event.attendance.mark')
+          }}
+          isDeleting={data.isMutating}
+          onClose={() => onDone()}
+          onEdit={() => setPhase('edit')}
+          onDelete={async () => {
+            await data.deleteEvent(event);
+            onDone();
+          }}
+        />
+      )}
+      <EventFormModal
+        open={open && phase === 'edit'}
+        mode="edit"
         copy={copy}
+        locale={locale}
         event={event}
-        canManageEvents={hasPermission('group.calendar.event.write')}
-        permissions={{
-          canRsvp: hasPermission('group.calendar.event.rsvp'),
-          canInvite: hasPermission('group.calendar.event.invite'),
-          canReadAttendance: hasPermission('group.calendar.event.attendance.read'),
-          canMarkAttendance: hasPermission('group.calendar.event.attendance.mark')
-        }}
-        isDeleting={data.isMutating}
+        initialRange={null}
+        timezone={timezone}
+        submitting={data.isMutating}
         onClose={() => onDone()}
-        onEdit={() => setPhase('edit')}
-        onDelete={async () => {
-          await data.deleteEvent(event);
+        onSubmit={async (values) => {
+          await data.updateEvent(event, values);
           onDone();
         }}
       />
-    );
-  }
-
-  return (
-    <EventFormModal
-      open
-      mode="edit"
-      copy={copy}
-      locale={locale}
-      event={event}
-      initialRange={null}
-      timezone={timezone}
-      submitting={data.isMutating}
-      onClose={() => onDone()}
-      onSubmit={async (values) => {
-        await data.updateEvent(event, values);
-        onDone();
-      }}
-    />
+    </>
   );
 }

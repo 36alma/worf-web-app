@@ -10,10 +10,13 @@ import type {MeetingMinutes} from './types';
 export default function MinutesCard({
   groupId,
   minutes,
+  motionId,
   awaitingMyVote = false
 }: {
   groupId: string;
   minutes: MeetingMinutes;
+  /** The card's key in the list around it (see `ListMotion`). */
+  motionId: string;
   /** The signed-in user is a witness who still has to (re)vote on this record. */
   awaitingMyVote?: boolean;
 }) {
@@ -24,6 +27,7 @@ export default function MinutesCard({
   return (
     <Link
       href={`/${locale}/groups/${encodeURIComponent(groupId)}/minutes/${encodeURIComponent(minutes.id)}`}
+      data-motion-id={motionId}
       className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-4 py-3 transition-colors hover:bg-[var(--bg-hover)]"
     >
       <div className="min-w-0 space-y-1">

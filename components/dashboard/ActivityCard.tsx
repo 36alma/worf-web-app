@@ -7,12 +7,13 @@ import toast from 'react-hot-toast';
 import {Activity, AlertCircle, CheckSquare, Clock, FileText} from 'lucide-react';
 import Card from '@/components/ui/Card';
 import EmptyState from '@/components/ui/EmptyState';
+import ListMotion from '@/components/ui/ListMotion';
 import Skeleton from '@/components/ui/Skeleton';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
 import TaskDetailModal from '@/components/groups/tasks/TaskDetailModal';
 import type {Task} from '@/components/groups/tasks/types';
 import {useOpenErrorToast} from '@/components/groups/minutes/editor/modals/shared';
-import {useActivityFeed} from '@/hooks/useActivityFeed';
+import {isRateLimited, useActivityFeed} from '@/hooks/useActivityFeed';
 import {useGroupContext} from '@/hooks/useGroupContext';
 import {useUserGroups} from '@/hooks/useUserGroups';
 import {describeActivity, type ActivityTranslator} from '@/lib/i18n/dashboardActivity';
@@ -25,6 +26,7 @@ import {getDateLocale} from '@/lib/utils/calendarHelpers';
 import {ACTIVITY_FILTERS, activityKey, type ActivityFilter} from '@/lib/utils/dashboardActivity';
 import {describeElapsed} from '@/lib/utils/dashboardDates';
 import {normalizeGroupId} from '@/lib/utils/groupId';
+import {stableKeys} from '@/lib/utils/stableKeys';
 import {toTaskModalPermissions} from '@/lib/utils/dashboardTasks';
 import {useDashboard} from './DashboardProvider';
 
@@ -50,7 +52,7 @@ export default function ActivityCard() {
   const [filter, setFilter] = useState<ActivityFilter>('all');
   const [groupId, setGroupId] = useState<string | null>(null);
   const {groups} = useUserGroups(!!user);
-  const {items, hasMore, loading, loadingMore, failed, rateLimited, loadMore, retry} = useActivityFeed({
+  const {items, pages, hasMore, loading, loadingMore, failed, rateLimited, loadMore, retry} = useActivityFeed({
     enabled: !!user,
     filter,
     groupId,
@@ -58,9 +60,10 @@ export default function ActivityCard() {
   });
 
   // The task a row asked to open, and the record once it has been fetched.
-  const [openTask, setOpenTask] = useState<{group_id: string; task_id: string} | null>(null);
+  const [openTask, setOpenTask] = useState<{rowKey: string; group_id: string; task_id: string} | null>(null);
   const [task, setTask] = useState<Task | null>(null);
   const groupContext = useGroupContext(openTask?.group_id ?? null);
+  const isTaskReady = task !== null && !groupContext.loading;
 
   useEffect(() => {
     if (!openTask) {
@@ -68,7 +71,7 @@ export default function ActivityCard() {
       return;
     }
     let mounted = true;
-    getTask(openTask)
+    getTask({group_id: openTask.group_id, task_id: openTask.task_id})
       .then(({data}) => {
         if (!mounted) return;
         const loaded = (data?.task ?? data) as Task & {task_id?: string};
@@ -108,12 +111,13 @@ export default function ActivityCard() {
   const handleLoadMore = async () => {
     try {
       await loadMore();
-    } catch {
-      toast.error(rateLimited ? t('rate_limited') : t('load_more_error'));
+    } catch (error) {
+      toast.error(isRateLimited(error) ? t('rate_limited') : t('load_more_error'));
     }
   };
 
   const showSkeleton = items === null && !failed;
+  const keys = stableKeys(items ?? [], activityKey);
 
   const rowBody = (item: ActivityItem) => (
     <>
@@ -121,8 +125,8 @@ export default function ActivityCard() {
         {item.entity.type === 'task' ? <CheckSquare size={16} strokeWidth={1.75} /> : <FileText size={16} strokeWidth={1.75} />}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[13px] leading-snug text-fg">{describeActivity(translator, item, translateValue)}</span>
-        <span className="block truncate text-caption text-fg-muted">
+        <span className="block break-words text-[13px] leading-snug text-fg">{describeActivity(translator, item, translateValue)}</span>
+        <span className="block break-words text-caption text-fg-muted sm:truncate">
           {[item.group_name, whenLabel(item)].filter(Boolean).join(' · ')}
         </span>
       </span>
@@ -130,7 +134,7 @@ export default function ActivityCard() {
   );
 
   return (
-    <Card className="p-5">
+    <Card data-snow-catch className="p-4 sm:p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-section text-fg">
           <Activity size={16} strokeWidth={1.75} />
@@ -188,19 +192,26 @@ export default function ActivityCard() {
         >
           {rateLimited ? t('rate_limited') : t('error')}
         </EmptyState>
-      ) : items.length === 0 ? (
-        <EmptyState icon={<Clock size={20} strokeWidth={1.75} className="text-fg-muted" />}>
-          {td('no_recent_activity')}
-          <span className="mt-1 block text-fg-muted">{td('activity_hint')}</span>
-        </EmptyState>
       ) : (
         <>
-          <ul className={cn('space-y-1 transition-opacity', loading && 'opacity-70')}>
+          <ListMotion
+            as="ul"
+            ids={keys}
+            scope={`${filter}|${groupId ?? ''}|${pages}`}
+            aria-busy={loading}
+            className="space-y-1"
+            whenEmpty={
+              <EmptyState icon={<Clock size={20} strokeWidth={1.75} className="text-fg-muted" />}>
+                {td('no_recent_activity')}
+                <span className="mt-1 block text-fg-muted">{td('activity_hint')}</span>
+              </EmptyState>
+            }
+          >
             {items.map((item, index) => {
-              const key = activityKey(item, index);
+              const key = keys[index];
               const groupPath = encodeURIComponent(normalizeGroupId(item.group_id));
               return (
-                <li key={key}>
+                <li key={key} data-motion-id={key} className="rounded-md">
                   {item.entity.type === 'minutes' ? (
                     <Link href={`/${locale}/groups/${groupPath}/minutes/${encodeURIComponent(item.entity.id)}`} className={ROW_CLASS}>
                       {rowBody(item)}
@@ -209,7 +220,8 @@ export default function ActivityCard() {
                     <button
                       type="button"
                       className={ROW_CLASS}
-                      onClick={() => setOpenTask({group_id: normalizeGroupId(item.group_id), task_id: item.entity.id})}
+                      data-busy={(openTask?.rowKey === key && !isTaskReady) || undefined}
+                      onClick={() => setOpenTask({rowKey: key, group_id: normalizeGroupId(item.group_id), task_id: item.entity.id})}
                     >
                       {rowBody(item)}
                     </button>
@@ -217,7 +229,7 @@ export default function ActivityCard() {
                 </li>
               );
             })}
-          </ul>
+          </ListMotion>
           {hasMore && (
             <div className="mt-2 flex justify-center">
               <button
@@ -235,7 +247,7 @@ export default function ActivityCard() {
 
       {/* The record is fetched on click and the group's permissions with it; the modal opens once both are here. */}
       <TaskDetailModal
-        open={!!task && !groupContext.loading}
+        open={isTaskReady}
         onClose={() => setOpenTask(null)}
         task={task}
         groupId={openTask?.group_id ?? ''}

@@ -1,17 +1,21 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'next-intl';
 import type { AxiosError } from 'axios';
 import { createAdminUser, deleteAdminUser, getAdminUserProfile, getAdminUsers, getAllSystemRoles, updateAdminUserProfile } from '@/lib/api/admin';
 import Button from '@/components/ui/Button';
 import DataTable from '@/components/ui/DataTable';
+import ListMotion from '@/components/ui/ListMotion';
 import Modal from '@/components/ui/Modal';
 import Skeleton from '@/components/ui/Skeleton';
 import FieldError from '@/components/ui/FieldError';
 import PasswordChecklist from '@/components/ui/PasswordChecklist';
+import {useBusyKeys} from '@/hooks/useBusyKeys';
 import {useFieldValidation} from '@/hooks/useFieldValidation';
+import {useReloadable} from '@/hooks/useReloadable';
+import {stableKeys} from '@/lib/utils/stableKeys';
 import {
   emailSchema,
   fullNameSchema,
@@ -141,12 +145,9 @@ const toProfile = (payload: unknown, fallback: AdminUserRow, roles: RoleItem[]):
   const source = readData(payload);
   const objectValue = source && typeof source === 'object' ? (source as RawObject) : {};
 
-  let role_id = String(objectValue.role_id ?? '');
-  if (!role_id) {
-    const roleName = String(objectValue.role_name ?? objectValue.role ?? '');
-    const found = roleName ? roles.find((r) => r.name === roleName) : undefined;
-    role_id = found?.id ?? '';
-  }
+  // By name first: an id is a different string in every response, and only one from `roles` is among the choices.
+  const roleName = String(objectValue.role_name ?? objectValue.role ?? fallback.role_name);
+  const role_id = roles.find((role) => role.name === roleName)?.id ?? String(objectValue.role_id ?? fallback.role_id);
 
   return {
     user_id: fallback.id,
@@ -198,16 +199,18 @@ const emptyCreateForm: CreateFormState = {
   email_verified: false
 };
 
+const NO_DATA: {rows: AdminUserRow[]; roles: RoleItem[]} = {rows: [], roles: []};
+
+const userKey = (row: AdminUserRow) => row.email || row.username || row.id;
+
 export default function AdminUsersManager() {
   const t = useTranslations('admin');
-  const [loading, setLoading] = useState(true);
-  const [rows, setRows] = useState<AdminUserRow[]>([]);
-  const [roles, setRoles] = useState<RoleItem[]>([]);
   const [openEdit, setOpenEdit] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<EditFormState | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AdminUserRow | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const {busyKeys, runBusy} = useBusyKeys();
+  const deleting = deleteTarget !== null && busyKeys.has(userKey(deleteTarget));
   const [openCreate, setOpenCreate] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createForm, setCreateForm] = useState<CreateFormState>(emptyCreateForm);
@@ -223,66 +226,58 @@ export default function AdminUsersManager() {
   const editV = useFieldValidation(editSchemas);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const [usersRes, rolesRes] = await Promise.all([getAdminUsers(undefined, limit), getAllSystemRoles()]);
-      setRows(toUserRows(usersRes));
-      setRoles(toRoles(rolesRes.data));
-    } catch {
+      return {rows: toUserRows(usersRes), roles: toRoles(rolesRes.data)};
+    } catch (error) {
       toast.error(t('load_error'));
-    } finally {
-      setLoading(false);
+      throw error;
     }
   }, [t, limit]);
+  const scope = String(limit);
+  const {data, isLoading, isInitialLoading, reload} = useReloadable(load, scope);
+  const {rows, roles} = data ?? NO_DATA;
+  const keys = stableKeys(rows, userKey);
 
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  const columns = useMemo(
-    () => [
-      { key: 'username' as const, label: t('columns.username') },
-      { key: 'email' as const, label: t('columns.email') },
-      { key: 'full_name' as const, label: t('columns.full_name') },
-      { key: 'role_name' as const, label: t('columns.role') },
-      {
-        key: 'active' as const,
-        label: t('columns.active'),
-        render: (value: any) => (value === null ? '-' : value ? t('yes') : t('no'))
-      },
-      {
-        key: 'id' as const,
-        label: t('columns.actions'),
-        render: (value: any, row: AdminUserRow) => (
-          <div className="flex items-center gap-1">
-            <Button
-              variant="ghost"
-              className='p-2'
-              onClick={async () => {
-                try {
-                  const detailRes = await getAdminUserProfile(row.id);
-                  setForm(toProfile(detailRes.data, row, roles));
-                  setOpenEdit(true);
-                } catch {
-                  toast.error(t('load_error'));
-                }
-              }}
-            >
-              {t('edit')}
-            </Button>
-            <Button
-              variant="ghost"
-              className='p-2 text-danger hover:text-danger'
-              onClick={() => setDeleteTarget(row)}
-            >
-              {t('delete')}
-            </Button>
-          </div>
-        )
+  const handleEditClick = (row: AdminUserRow) =>
+    runBusy([userKey(row)], async () => {
+      try {
+        setForm(toProfile(await getAdminUserProfile(row.id), row, roles));
+        setOpenEdit(true);
+      } catch {
+        toast.error(t('load_error'));
       }
-    ],
-    [t]
-  );
+    });
+
+  const columns = [
+    { key: 'username', label: t('columns.username') },
+    { key: 'email', label: t('columns.email') },
+    { key: 'full_name', label: t('columns.full_name') },
+    { key: 'role_name', label: t('columns.role') },
+    {
+      key: 'active',
+      label: t('columns.active'),
+      render: (value: unknown) => (value === null ? '-' : value ? t('yes') : t('no'))
+    },
+    {
+      key: 'id',
+      label: t('columns.actions'),
+      render: (_value: unknown, row: AdminUserRow) => (
+        <div className="flex items-center gap-1">
+          <Button variant="ghost" className='p-2' onClick={() => void handleEditClick(row)}>
+            {t('edit')}
+          </Button>
+          <Button
+            variant="ghost"
+            className='p-2 text-danger hover:text-danger'
+            onClick={() => setDeleteTarget(row)}
+          >
+            {t('delete')}
+          </Button>
+        </div>
+      )
+    }
+  ];
 
   const onSave = async () => {
     if (!form) {
@@ -322,7 +317,7 @@ export default function AdminUsersManager() {
       toast.success(t('save_success'));
       setOpenEdit(false);
       setForm(null);
-      await load();
+      await reload();
     } catch (error) {
       const message = getApiErrorMessage(error);
       const axiosError = error as AxiosError;
@@ -335,34 +330,19 @@ export default function AdminUsersManager() {
     }
   };
 
-  const onDelete = async () => {
-    if (!deleteTarget) {
-      return;
-    }
-
-    try {
-      setDeleting(true);
-      await deleteAdminUser(deleteTarget.id);
-      toast.success(t('delete_success'));
-      setDeleteTarget(null);
-      await load();
-    } catch (error) {
-      const message = getApiErrorMessage(error);
-      toast.error(message ? `${t('delete_error')} (${message})` : t('delete_error'));
-    } finally {
-      setDeleting(false);
-    }
-  };
-
-  const handleEditClick = async (row: AdminUserRow) => {
-    try {
-      const detailRes = await getAdminUserProfile(row.id);
-      setForm(toProfile(detailRes.data, row, roles));
-      setOpenEdit(true);
-    } catch {
-      toast.error(t('load_error'));
-    }
-  };
+  const onDelete = () =>
+    deleteTarget &&
+    runBusy([userKey(deleteTarget)], async () => {
+      try {
+        await deleteAdminUser(deleteTarget.id);
+        toast.success(t('delete_success'));
+        setDeleteTarget(null);
+        await reload();
+      } catch (error) {
+        const message = getApiErrorMessage(error);
+        toast.error(message ? `${t('delete_error')} (${message})` : t('delete_error'));
+      }
+    });
 
   const onCreateUser = async () => {
     const fieldsOk = createV.validateAll({email: createForm.email, full_name: createForm.full_name});
@@ -385,7 +365,7 @@ export default function AdminUsersManager() {
       toast.success(t('create_success'));
       setOpenCreate(false);
       setCreateForm(emptyCreateForm);
-      await load();
+      await reload();
     } catch (error) {
       const message = getApiErrorMessage(error);
       toast.error(message ? `${t('create_error')} (${message})` : t('create_error'));
@@ -399,7 +379,7 @@ export default function AdminUsersManager() {
     return role?.name ?? '';
   };
 
-  if (loading) {
+  if (isInitialLoading) {
     return (
       <div className="space-y-3">
         {/* Desktop skeleton */}
@@ -448,19 +428,28 @@ export default function AdminUsersManager() {
 
       {/* ── Desktop: DataTable ── */}
       <div className="hidden lg:block">
-        <DataTable columns={columns} rows={rows} />
+        <DataTable
+          columns={columns}
+          rows={rows}
+          rowKey={userKey}
+          scope={scope}
+          isRowBusy={(row) => busyKeys.has(userKey(row))}
+          isReloading={isLoading}
+        />
       </div>
 
       {/* ── Mobile/Tablet: Card list ── */}
-      <div className="lg:hidden space-y-3">
+      <ListMotion ids={keys} scope={scope} aria-busy={isLoading} className="lg:hidden space-y-3">
         {rows.length === 0 ? (
           <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center">
             <p className="text-sm text-[var(--text-tertiary)]">{t('no_members')}</p>
           </div>
         ) : (
-          rows.map((row) => (
+          rows.map((row, index) => (
             <div
-              key={row.id}
+              key={keys[index]}
+              data-motion-id={keys[index]}
+              data-busy={busyKeys.has(userKey(row)) || undefined}
               className="group rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 transition-colors hover:border-[var(--border-hover)]"
             >
               {/* Top row: avatar + name + status */}
@@ -523,7 +512,7 @@ export default function AdminUsersManager() {
                 <button
                   type="button"
                   className="flex-1 rounded-lg border border-[var(--border-default)] bg-[var(--bg-elevated)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-active)]"
-                  onClick={() => handleEditClick(row)}
+                  onClick={() => void handleEditClick(row)}
                 >
                   {t('edit')}
                 </button>
@@ -538,7 +527,7 @@ export default function AdminUsersManager() {
             </div>
           ))
         )}
-      </div>
+      </ListMotion>
 
       {/* ── Edit Modal ── */}
       <Modal open={openEdit && Boolean(form)} title={t('edit_user_title')} onClose={() => setOpenEdit(false)}>
@@ -587,7 +576,7 @@ export default function AdminUsersManager() {
                 value={form.role_id}
                 onChange={(event) => setForm((prev) => (prev ? { ...prev, role_id: event.target.value } : prev))}
               >
-                <option value="">{t('none')}</option>
+                <option value="">{t('no_role')}</option>
                 {roles.map((role) => (
                   <option key={role.id} value={role.id}>
                     {role.name}
@@ -667,7 +656,7 @@ export default function AdminUsersManager() {
               </Button>
               <Button
                 className='p-2 bg-danger hover:opacity-90 text-white'
-                onClick={onDelete}
+                onClick={() => void onDelete()}
                 disabled={deleting}
               >
                 {deleting ? t('deleting') : t('delete')}
@@ -728,7 +717,7 @@ export default function AdminUsersManager() {
               value={createForm.role_id}
               onChange={(event) => setCreateForm((prev) => ({ ...prev, role_id: event.target.value }))}
             >
-              <option value="">{t('none')}</option>
+              <option value="">{t('no_role')}</option>
               {roles.map((role) => (
                 <option key={role.id} value={role.id}>
                   {role.name}

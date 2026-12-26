@@ -7,6 +7,7 @@ import MyTasksCard from '@/components/dashboard/MyTasksCard';
 import UpcomingEventsCard from '@/components/dashboard/UpcomingEventsCard';
 import ActivityCard from '@/components/dashboard/ActivityCard';
 import QuickActionsCard from '@/components/dashboard/QuickActionsCard';
+import SnowToggle from '@/components/dashboard/SnowToggle';
 
 /**
  * Every widget loads on its own (skeleton and error state included), so one slow or failing endpoint only takes
@@ -17,8 +18,11 @@ export default async function DashboardPage() {
 
   return (
     <DashboardProvider>
-      <div className="mx-auto max-w-[1600px] space-y-6">
-        <h1 className="text-title text-fg">{t('title')}</h1>
+      <div className="mx-auto w-full max-w-[1600px] space-y-6">
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-title text-fg">{t('title')}</h1>
+          <SnowToggle />
+        </div>
 
         <DashboardKpis />
 
@@ -26,12 +30,12 @@ export default async function DashboardPage() {
 
         <PendingWitnessCard />
 
-        <div className="grid gap-4 xl:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           <MyTasksCard />
           <UpcomingEventsCard />
         </div>
 
-        <div className="grid gap-4 xl:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           <ActivityCard />
           <QuickActionsCard />
         </div>

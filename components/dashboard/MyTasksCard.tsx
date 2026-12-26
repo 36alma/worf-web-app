@@ -6,6 +6,8 @@ import toast from 'react-hot-toast';
 import {AlertCircle, CheckCheck, ChevronDown, ListTodo} from 'lucide-react';
 import Card from '@/components/ui/Card';
 import EmptyState from '@/components/ui/EmptyState';
+import ListMotion from '@/components/ui/ListMotion';
+import PopOnChange from '@/components/ui/PopOnChange';
 import Skeleton from '@/components/ui/Skeleton';
 import Badge from '@/components/ui/Badge';
 import {
@@ -28,6 +30,7 @@ import type {DashboardTask} from '@/lib/types/dashboard';
 import {cn} from '@/lib/utils/cn';
 import {getDateLocale} from '@/lib/utils/calendarHelpers';
 import {dashboardTaskKey, isTaskOverdue, toTaskModalPermissions} from '@/lib/utils/dashboardTasks';
+import {stableKeys} from '@/lib/utils/stableKeys';
 import {DASHBOARD_TASKS_ANCHOR} from './DashboardKpis';
 import {useDashboard} from './DashboardProvider';
 
@@ -73,18 +76,21 @@ export default function MyTasksCard() {
   };
 
   const showSkeleton = tasks === null && !failed;
+  const motionIds = stableKeys(tasks ?? [], dashboardTaskKey);
 
   return (
-    <Card id={DASHBOARD_TASKS_ANCHOR} className="scroll-mt-4 p-5">
+    <Card id={DASHBOARD_TASKS_ANCHOR} data-snow-catch className="scroll-mt-4 p-4 sm:p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-section text-fg">
           <ListTodo size={16} strokeWidth={1.75} />
           <span>{t('title')}</span>
-          {total > 0 && (
-            <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-surface-2 px-2 py-0.5 text-xs font-semibold text-fg-secondary">
-              {total}
-            </span>
-          )}
+          <PopOnChange value={total}>
+            {total > 0 && (
+              <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-surface-2 px-2 py-0.5 text-xs font-semibold text-fg-secondary">
+                {total}
+              </span>
+            )}
+          </PopOnChange>
         </div>
         <div role="group" aria-label={t('filter_label')} className="inline-flex rounded-md border border-border p-0.5 text-caption">
           {FILTERS.map((value) => {
@@ -125,19 +131,26 @@ export default function MyTasksCard() {
         >
           {rateLimited ? t('rate_limited') : t('error')}
         </EmptyState>
-      ) : tasks.length === 0 ? (
-        <EmptyState icon={<CheckCheck size={20} strokeWidth={1.75} className="text-fg-muted" />}>
-          {t(`empty_${filter}`)}
-        </EmptyState>
       ) : (
         <>
-          <ul className={cn('space-y-1 transition-opacity', loading && 'opacity-70')}>
-            {tasks.map((task) => {
+          <ListMotion
+            as="ul"
+            ids={motionIds}
+            scope={filter}
+            aria-busy={loading}
+            className="space-y-1"
+            whenEmpty={
+              <EmptyState icon={<CheckCheck size={20} strokeWidth={1.75} className="text-fg-muted" />}>
+                {t(`empty_${filter}`)}
+              </EmptyState>
+            }
+          >
+            {tasks.map((task, index) => {
               const key = dashboardTaskKey(task);
               const overdue = isTaskOverdue(task, now);
               const opening = selectedKey === key && groupContext.loading;
               return (
-                <li key={key} className="flex items-center gap-1 rounded-md transition-colors hover:bg-surface-hover">
+                <li key={motionIds[index]} data-motion-id={motionIds[index]} className="relative flex items-center gap-1 rounded-md transition-colors hover:bg-surface-hover">
                   <button
                     type="button"
                     onClick={() => setSelected(task)}
@@ -147,9 +160,9 @@ export default function MyTasksCard() {
                       opening && 'opacity-60'
                     )}
                   >
-                    <span className="flex min-w-0 items-center gap-2">
+                    <span className="flex min-w-0 items-center gap-2 max-sm:flex-wrap">
                       <TaskTypeBadge task_type={task.task_type} issue_key={task.issue_key} size="sm" />
-                      <span className={cn('truncate text-[13px] font-medium', task.status === 'DONE' ? 'text-fg-muted line-through' : 'text-fg')}>
+                      <span className={cn('break-words text-[13px] font-medium max-sm:line-clamp-2 max-sm:w-full sm:truncate', task.status === 'DONE' ? 'text-fg-muted line-through' : 'text-fg')}>
                         {task.summary}
                       </span>
                     </span>
@@ -173,7 +186,7 @@ export default function MyTasksCard() {
                       <button
                         type="button"
                         aria-label={t('change_status')}
-                        className="mr-2 inline-flex shrink-0 items-center gap-0.5 rounded-md p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+                        className="mr-2 inline-flex shrink-0 items-center gap-0.5 rounded-md p-1 max-sm:absolute max-sm:right-0 max-sm:top-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
                       >
                         <Badge variant={STATUS_VARIANT[task.status] ?? 'neutral'}>{translateTaskStatus(tt, task.status)}</Badge>
                         <ChevronDown size={14} strokeWidth={1.75} className="text-fg-muted" />
@@ -192,7 +205,7 @@ export default function MyTasksCard() {
                 </li>
               );
             })}
-          </ul>
+          </ListMotion>
           {total > tasks.length && <p className="mt-2 text-caption text-fg-muted">{t('more', {count: total - tasks.length})}</p>}
         </>
       )}

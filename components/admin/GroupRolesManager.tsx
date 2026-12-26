@@ -15,9 +15,12 @@ import {
 import { normalizeGroupId } from '@/lib/utils/groupId';
 import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import ListMotion from '@/components/ui/ListMotion';
 import Skeleton from '@/components/ui/Skeleton';
 import FieldError from '@/components/ui/FieldError';
+import {useBusyKeys} from '@/hooks/useBusyKeys';
 import {useFieldValidation} from '@/hooks/useFieldValidation';
+import {stableKeys} from '@/lib/utils/stableKeys';
 import {requiredText, optionalText} from '@/lib/validation';
 import {
   ChevronDown,
@@ -51,8 +54,10 @@ interface Permission {
   group_permission_description?: string;
 }
 
+type CategoryName = 'Roles' | 'Calendar' | 'Posts' | 'Tasks' | 'Users & Groups' | 'Other';
+
 interface PermissionCategory {
-  name: string;
+  name: CategoryName;
   icon: React.ComponentType<any>;
   permissions: Permission[];
 }
@@ -64,7 +69,7 @@ interface GroupRolesManagerProps {
 
 // Categorize permissions by their names
 const categorizePermissions = (permissions: Permission[]): PermissionCategory[] => {
-  const categories: Record<string, Permission[]> = {
+  const categories: Record<CategoryName, Permission[]> = {
     'Roles': [],
     'Calendar': [],
     'Posts': [],
@@ -90,7 +95,7 @@ const categorizePermissions = (permissions: Permission[]): PermissionCategory[] 
     }
   });
 
-  const iconMap: Record<string, React.ComponentType<any>> = {
+  const iconMap: Record<CategoryName, React.ComponentType<any>> = {
     'Roles': Lock,
     'Calendar': Calendar,
     'Posts': FileText,
@@ -99,7 +104,7 @@ const categorizePermissions = (permissions: Permission[]): PermissionCategory[] 
     'Other': Lock
   };
 
-  return Object.entries(categories)
+  return (Object.entries(categories) as [CategoryName, Permission[]][])
     .filter(([, perms]) => perms.length > 0)
     .map(([name, perms]) => ({
       name,
@@ -265,6 +270,8 @@ const mapPermissions = (payload: unknown): Permission[] => {
     .filter((permission): permission is Permission => permission !== null);
 };
 
+const roleKey = (role: Role) => role.group_role_name;
+
 export default function GroupRolesManager({ groupId: propGroupId }: GroupRolesManagerProps) {
   const params = useParams<{ groupId: string }>();
   const t = useTranslations('admin.groupRoles');
@@ -281,9 +288,11 @@ export default function GroupRolesManager({ groupId: propGroupId }: GroupRolesMa
 
   const [roles, setRoles] = useState<Role[]>([]);
   const [permissions, setPermissions] = useState<Permission[]>([]);
-  const [selectedRoleId, setSelectedRoleId] = useState('');
+  /** By `roleKey`, so that the choice survives a reload. Empty while a new role is being written. */
+  const [selectedKey, setSelectedKey] = useState('');
   const [selectedPermissionIds, setSelectedPermissionIds] = useState<Set<string>>(new Set());
-  const [loadingRoles, setLoadingRoles] = useState(false);
+  const [hasLoadedRoles, setHasLoadedRoles] = useState(false);
+  const {busyKeys, runBusy} = useBusyKeys();
   const [loadingPermissions, setLoadingPermissions] = useState(false);
   const [savingPermissions, setSavingPermissions] = useState(false);
   const [formName, setFormName] = useState('');
@@ -297,10 +306,9 @@ export default function GroupRolesManager({ groupId: propGroupId }: GroupRolesMa
   const roleSchemas = useMemo(() => ({name: requiredText(150), description: optionalText(1000)}), []);
   const {errors, validateField, validateAll, clearError} = useFieldValidation(roleSchemas);
 
-  const selectedRole = useMemo(
-    () => roles.find((role) => role.group_role_id === selectedRoleId) ?? null,
-    [roles, selectedRoleId]
-  );
+  const roleKeys = useMemo(() => stableKeys(roles, roleKey), [roles]);
+  const selectedRole = roles[roleKeys.indexOf(selectedKey)] ?? null;
+  const isReview = selectedRole !== null && !editingRoleId;
 
   const filteredPermissions = useMemo(() => {
     if (!searchQuery) return permissions;
@@ -325,24 +333,20 @@ export default function GroupRolesManager({ groupId: propGroupId }: GroupRolesMa
     });
   };
 
-  const loadRoles = useCallback(async () => {
+  /** Keeps the selected role selected, or selects the one named. */
+  const loadRoles = useCallback(async (select?: string) => {
     if (!groupId) return;
-    setLoadingRoles(true);
     try {
       const response = await getGroupRoles({ group_id: groupId });
       const nextRoles = mapRoles(response.data);
+      const nextKeys = stableKeys(nextRoles, roleKey);
       setRoles(nextRoles);
-      setSelectedRoleId((previous) => {
-        if (previous && nextRoles.some((role) => role.group_role_id === previous)) return previous;
-        return nextRoles[0]?.group_role_id ?? '';
-      });
+      setSelectedKey((previous) => [select, previous].find((key) => key && nextKeys.includes(key)) ?? nextKeys[0] ?? '');
     } catch (error) {
       const message = error instanceof Error ? error.message : t('messages.loadError');
       toast.error(message);
-      setRoles([]);
-      setSelectedRoleId('');
     } finally {
-      setLoadingRoles(false);
+      setHasLoadedRoles(true);
     }
   }, [groupId, t]);
 
@@ -418,7 +422,7 @@ export default function GroupRolesManager({ groupId: propGroupId }: GroupRolesMa
         toast.success(t('messages.roleCreated'));
       }
       startCreate();
-      await loadRoles();
+      await loadRoles(formName.trim());
     } catch (error) {
       const message = error instanceof Error ? error.message : t('messages.saveError');
       toast.error(message);
@@ -429,15 +433,16 @@ export default function GroupRolesManager({ groupId: propGroupId }: GroupRolesMa
 
   const removeSelectedRole = async () => {
     if (!groupId || !selectedRole) return;
-    try {
-      await deleteGroupRole(groupId, selectedRole.group_role_id);
-      toast.success(t('messages.roleDeleted'));
-      setDeleteConfirmOpen(false);
-      await loadRoles();
-    } catch (error) {
-      const message = error instanceof Error ? error.message : t('messages.deleteError');
-      toast.error(message);
-    }
+    await runBusy([selectedKey], async () => {
+      try {
+        await deleteGroupRole(groupId, selectedRole.group_role_id);
+        toast.success(t('messages.roleDeleted'));
+        await loadRoles();
+      } catch (error) {
+        const message = error instanceof Error ? error.message : t('messages.deleteError');
+        toast.error(message);
+      }
+    });
   };
 
   const togglePermission = (permissionId: string) => {
@@ -506,11 +511,11 @@ export default function GroupRolesManager({ groupId: propGroupId }: GroupRolesMa
       </div>
 
       {/* Unified Roles Management Panel */}
-      <div className="grid gap-1 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         {/* Left Column: Role List */}
         <div className="rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] lg:col-span-4 flex flex-col overflow-hidden shadow-sm">
-          <div className="border-b border-[var(--border)] px-6 py-4">
-            <div className="flex items-center justify-between mb-3">
+          <div className="border-b border-[var(--border)] px-4 py-4 sm:px-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-base font-medium text-[var(--text-primary)]">{t('rolesList.heading')}</h3>
                 <p className="text-xs text-[var(--text-secondary)] mt-1">{t('rolesList.countLabel', { count: roles.length })}</p>
@@ -518,7 +523,7 @@ export default function GroupRolesManager({ groupId: propGroupId }: GroupRolesMa
               <Button
                 className="h-9 px-3 gap-2"
                 onClick={() => {
-                  setSelectedRoleId('');
+                  setSelectedKey('');
                   startCreate();
                 }}
                 startIcon={<Plus size={16} />}
@@ -530,35 +535,42 @@ export default function GroupRolesManager({ groupId: propGroupId }: GroupRolesMa
 
           {/* Role List */}
           <div className="flex-1 overflow-y-auto">
-            {loadingRoles ? (
+            {!hasLoadedRoles ? (
               <div className="space-y-2 p-4">
                 <Skeleton className="h-16 w-full" />
                 <Skeleton className="h-16 w-full" />
                 <Skeleton className="h-16 w-full" />
               </div>
-            ) : roles.length === 0 ? (
-              <div className="flex flex-col items-center justify-center p-6 text-center h-full">
-                <Shield size={32} className="text-[var(--text-tertiary)] mb-2" />
-                <p className="text-sm text-[var(--text-secondary)]">{t('rolesList.noRoles')}</p>
-              </div>
             ) : (
-              <div className="space-y-1 p-3">
+              <ListMotion
+                ids={roleKeys}
+                className="space-y-2.5 p-3 sm:p-4"
+                whenEmpty={
+                  <div className="motion-fade-in flex flex-col items-center justify-center p-6 text-center h-full">
+                    <Shield size={32} className="text-[var(--text-tertiary)] mb-2" />
+                    <p className="text-sm text-[var(--text-secondary)]">{t('rolesList.noRoles')}</p>
+                  </div>
+                }
+              >
                 {roles.map((role, index) => (
                   <button
-                    key={role.group_role_id}
+                    key={roleKeys[index]}
                     type="button"
-                    onClick={() => setSelectedRoleId(role.group_role_id)}
-                    className={`w-full rounded-lg border-2 p-3 text-left transition-all duration-200 ${
-                      selectedRoleId === role.group_role_id
-                        ? 'border-[var(--accent)] bg-[var(--accent)]/15 shadow-md'
-                        : 'border-transparent hover:border-[var(--border)] hover:bg-[var(--bg-hover)]'
+                    data-motion-id={roleKeys[index]}
+                    data-busy={busyKeys.has(roleKeys[index]) || undefined}
+                    aria-pressed={selectedKey === roleKeys[index]}
+                    onClick={() => setSelectedKey(roleKeys[index])}
+                    className={`w-full rounded-lg border p-3 text-left transition-colors duration-200 ${
+                      selectedKey === roleKeys[index]
+                        ? 'border-accent bg-accent-subtle'
+                        : 'border-border-strong bg-surface-2 hover:bg-surface-active'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
                           <Shield size={14} className="text-[var(--accent)] flex-shrink-0" />
-                          <div className="font-medium text-sm text-[var(--text-primary)]">{role.group_role_name}</div>
+                          <div className="min-w-0 break-words font-medium text-sm text-[var(--text-primary)]">{role.group_role_name}</div>
                         </div>
                         {role.group_role_description && (
                           <p className="text-xs text-[var(--text-secondary)] mt-1 line-clamp-1">{role.group_role_description}</p>
@@ -568,7 +580,7 @@ export default function GroupRolesManager({ groupId: propGroupId }: GroupRolesMa
                     </div>
                   </button>
                 ))}
-              </div>
+              </ListMotion>
             )}
           </div>
         </div>
@@ -576,17 +588,17 @@ export default function GroupRolesManager({ groupId: propGroupId }: GroupRolesMa
         {/* Right Column: Edit/Create Form + Permissions */}
         <div className="rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] lg:col-span-8 flex flex-col overflow-hidden shadow-sm">
           {/* Form Section */}
-          <form onSubmit={submitRole} className="border-b border-[var(--border)] px-6 py-4 space-y-4">
+          <form onSubmit={submitRole} className="border-b border-[var(--border)] px-4 py-4 space-y-4 sm:px-6">
             <div>
               <h3 className="text-base font-medium text-[var(--text-primary)]">
-                {editingRoleId ? t('form.editTitle') : selectedRoleId && !editingRoleId ? t('form.reviewTitle') : t('form.createTitle')}
+                {editingRoleId ? t('form.editTitle') : selectedRole ? t('form.reviewTitle') : t('form.createTitle')}
               </h3>
             </div>
 
             <div>
               <label className="block text-xs font-medium text-[var(--text-secondary)] mb-2 uppercase tracking-wider">{t('form.nameLabel')}</label>
               <input
-                value={formName}
+                value={isReview ? selectedRole.group_role_name : formName}
                 onChange={(event) => {
                   setFormName(event.target.value);
                   clearError('name');
@@ -598,7 +610,7 @@ export default function GroupRolesManager({ groupId: propGroupId }: GroupRolesMa
                     ? 'border-danger/50 focus-visible:border-danger'
                     : 'border-[var(--border)] focus:border-[var(--accent)]'
                 }`}
-                disabled={!!selectedRoleId && !editingRoleId}
+                disabled={isReview}
                 required
               />
               <FieldError messages={errors.name} />
@@ -607,7 +619,7 @@ export default function GroupRolesManager({ groupId: propGroupId }: GroupRolesMa
             <div>
               <label className="block text-xs font-medium text-[var(--text-secondary)] mb-2 uppercase tracking-wider">{t('form.descriptionLabel')}</label>
               <textarea
-                value={formDescription}
+                value={isReview ? selectedRole.group_role_description : formDescription}
                 onChange={(event) => {
                   setFormDescription(event.target.value);
                   clearError('description');
@@ -616,14 +628,14 @@ export default function GroupRolesManager({ groupId: propGroupId }: GroupRolesMa
                 placeholder={t('form.descriptionPlaceholder')}
                 className="w-full rounded-lg border-2 border-[var(--border)] bg-[var(--bg-input)] px-3 py-2.5 text-sm placeholder-[var(--text-tertiary)] focus:border-[var(--accent)] focus:outline-none transition-colors resize-none"
                 rows={2}
-                disabled={!!selectedRoleId && !editingRoleId}
+                disabled={isReview}
               />
               <FieldError messages={errors.description} />
             </div>
 
             {/* Action Buttons */}
-            <div className="flex gap-2 pt-2">
-              {selectedRoleId && !editingRoleId ? (
+            <div className="flex flex-wrap gap-2 pt-2">
+              {isReview ? (
                 <>
                   <Button
                     className="px-4 py-2"
@@ -648,10 +660,10 @@ export default function GroupRolesManager({ groupId: propGroupId }: GroupRolesMa
                   <Button
                     className="flex-1 px-4 py-2"
                     type="submit"
-                    disabled={savingRole}
+                    loading={savingRole}
                     startIcon={editingRoleId ? <Pencil size={16} /> : <Plus size={16} />}
                   >
-                    {savingRole ? t('messages.roleUpdated') : (editingRoleId ? t('form.saveButton') : t('form.createButton'))}
+                    {editingRoleId ? t('form.saveButton') : t('form.createButton')}
                   </Button>
                   {editingRoleId && (
                     <Button
@@ -691,7 +703,7 @@ export default function GroupRolesManager({ groupId: propGroupId }: GroupRolesMa
             </div>
           ) : (
             <div className="flex-1 flex flex-col overflow-hidden">
-              <div className="border-b border-[var(--border)] px-6 py-3 flex items-center justify-between">
+              <div className="border-b border-[var(--border)] px-4 py-3 flex flex-wrap items-center justify-between gap-x-3 sm:px-6">
                 <h4 className="font-medium text-sm text-[var(--text-primary)]">{t('permissions.heading')}</h4>
                 <div className="text-xs font-medium text-[var(--text-secondary)]">
                   {t('permissions.selectedCount', { selected: selectedPermissionIds.size, total: permissions.length })}
@@ -699,7 +711,7 @@ export default function GroupRolesManager({ groupId: propGroupId }: GroupRolesMa
               </div>
 
               {/* Search Box */}
-              <div className="border-b border-[var(--border)] px-6 py-3">
+              <div className="border-b border-[var(--border)] px-4 py-3 sm:px-6">
                 <div className="relative">
                   <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]" />
                   <input
@@ -731,11 +743,11 @@ export default function GroupRolesManager({ groupId: propGroupId }: GroupRolesMa
                             <button
                               type="button"
                               onClick={() => toggleCategory(category.name)}
-                              className="flex items-center gap-3 flex-1"
+                              className="flex min-w-0 items-center gap-3 flex-1"
                             >
                               {isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                               <CategoryIcon size={16} className="text-[var(--accent)]" />
-                              <span className="text-left text-sm font-medium text-[var(--text-primary)]">{category.name}</span>
+                              <span className="text-left text-sm font-medium text-[var(--text-primary)]">{t(`permissions.permissions.${category.name}`)}</span>
                             </button>
                             <button
                               type="button"
@@ -778,7 +790,7 @@ export default function GroupRolesManager({ groupId: propGroupId }: GroupRolesMa
                                     }`}
                                   >
                                     <div className="flex-1 min-w-0">
-                                      <div className="text-sm font-medium text-[var(--text-primary)]">{permission.group_permission_name}</div>
+                                      <div className="break-words text-sm font-medium text-[var(--text-primary)]">{permission.group_permission_name}</div>
                                       {permission.group_permission_description && (
                                         <div className="mt-1 text-xs text-[var(--text-secondary)] line-clamp-2">{permission.group_permission_description}</div>
                                       )}
@@ -807,13 +819,13 @@ export default function GroupRolesManager({ groupId: propGroupId }: GroupRolesMa
               </div>
 
               {/* Save Permissions Button */}
-              <div className="border-t border-[var(--border)] px-6 py-3">
+              <div className="border-t border-[var(--border)] px-4 py-3 sm:px-6">
                 <Button
                   className="w-full p-2"
                   onClick={() => void savePermissions()}
-                  disabled={savingPermissions}
+                  loading={savingPermissions}
                 >
-                  {savingPermissions ? t('messages.permissionsSaved') : t('permissions.saveButton')}
+                  {t('permissions.saveButton')}
                 </Button>
               </div>
             </div>
@@ -831,9 +843,6 @@ export default function GroupRolesManager({ groupId: propGroupId }: GroupRolesMa
         cancelLabel={t('deleteConfirm.cancel')}
         confirmLabel={t('deleteConfirm.confirm')}
       />
-
-      {/* Permissions Section (Separate Panel) */}
-      {editingRoleId || (selectedRoleId && !editingRoleId && selectedRole) ? null : null}
     </div>
   );
 }

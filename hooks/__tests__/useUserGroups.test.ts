@@ -56,4 +56,19 @@ describe('useUserGroups', () => {
     renderHook(() => useUserGroups(false));
     expect(getUserGroups).not.toHaveBeenCalled();
   });
+
+  it('asks again, and tells the other lists, after a group has changed', async () => {
+    getUserGroups.mockResolvedValueOnce(payload).mockResolvedValueOnce({data: {group_users: [{group_id: 'g2', group_name: 'Sportkör'}]}});
+    const {useUserGroups, useGroupsChanged, notifyGroupsChanged} = await import('../useUserGroups');
+    const reload = vi.fn();
+    renderHook(() => useGroupsChanged(reload));
+    const first = renderHook(() => useUserGroups());
+    await waitFor(() => expect(first.result.current.groups).toHaveLength(1));
+
+    notifyGroupsChanged();
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    const second = renderHook(() => useUserGroups());
+    await waitFor(() => expect(second.result.current.groups).toEqual([{id: 'g2', name: 'Sportkör'}]));
+  });
 });

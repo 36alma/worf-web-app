@@ -91,7 +91,7 @@ export default function AdminLayoutClient({ children }: { children: ReactNode })
             <Link
               key={key}
               href={href}
-              className={`rounded-md border px-3 py-2 text-sm transition ${active
+              className={`inline-flex items-center rounded-md border px-3 py-2 text-sm transition ${active
                 ? 'border-accent bg-accent-subtle text-accent'
                 : 'border-border text-fg-secondary hover:bg-surface-hover'
                 }`}

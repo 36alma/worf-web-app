@@ -6,7 +6,9 @@ import toast from 'react-hot-toast';
 import {Hash, Trash2} from 'lucide-react';
 import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import ListMotion from '@/components/ui/ListMotion';
 import Modal from '@/components/ui/Modal';
+import {useBusyKeys} from '@/hooks/useBusyKeys';
 import {createPostTag, deletePostTag} from '@/lib/api/posts';
 import {httpStatus, type PostTag} from '@/lib/posts/model';
 
@@ -15,7 +17,8 @@ interface PostTagManagerModalProps {
   groupId?: string;
   tags: PostTag[];
   onClose: () => void;
-  onChanged: () => void;
+  /** Reloads the tags. */
+  onChanged: () => Promise<void>;
 }
 
 export default function PostTagManagerModal({open, groupId, tags, onClose, onChanged}: PostTagManagerModalProps) {
@@ -23,6 +26,7 @@ export default function PostTagManagerModal({open, groupId, tags, onClose, onCha
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState<PostTag | null>(null);
+  const {busyKeys, runBusy} = useBusyKeys();
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -38,7 +42,7 @@ export default function PostTagManagerModal({open, groupId, tags, onClose, onCha
       await createPostTag(groupId, trimmed);
       setName('');
       toast.success(t('created'));
-      onChanged();
+      await onChanged();
     } catch (error) {
       toast.error(httpStatus(error) === 409 ? t('duplicate') : t('saveError'));
     } finally {
@@ -46,18 +50,18 @@ export default function PostTagManagerModal({open, groupId, tags, onClose, onCha
     }
   };
 
-  const onDelete = async () => {
-    const tag = deleting;
-    setDeleting(null);
-    if (!tag) return;
-    try {
-      await deletePostTag(groupId, tag.id);
-      toast.success(t('deleted'));
-      onChanged();
-    } catch {
-      toast.error(t('deleteError'));
-    }
-  };
+  // The names are unique in a group, the ids are different in every response.
+  const onDelete = () =>
+    deleting &&
+    runBusy([deleting.name], async () => {
+      try {
+        await deletePostTag(groupId, deleting.id);
+        toast.success(t('deleted'));
+        await onChanged();
+      } catch {
+        toast.error(t('deleteError'));
+      }
+    });
 
   return (
     <Modal open={open} title={t('modalTitle')} badge={tags.length} onClose={onClose}>
@@ -70,16 +74,22 @@ export default function PostTagManagerModal({open, groupId, tags, onClose, onCha
           disabled={busy}
           className="h-9 min-w-0 flex-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-input)] px-3 text-sm"
         />
-        <Button type="submit" variant="primary" disabled={busy || !name.trim()}>
+        <Button type="submit" variant="primary" loading={busy} disabled={busy || !name.trim()}>
           {t('create')}
         </Button>
       </form>
 
-      <ul className="mt-4 flex flex-wrap gap-2">
-        {tags.length === 0 && <li className="text-sm text-[var(--text-tertiary)]">{t('empty')}</li>}
+      <ListMotion
+        as="ul"
+        ids={tags.map((tag) => tag.name)}
+        className="mt-4 flex flex-wrap gap-2"
+        whenEmpty={<p className="motion-fade-in mt-4 text-sm text-[var(--text-tertiary)]">{t('empty')}</p>}
+      >
         {tags.map((tag) => (
           <li
-            key={tag.id}
+            key={tag.name}
+            data-motion-id={tag.name}
+            data-busy={busyKeys.has(tag.name) || undefined}
             className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] py-1 pl-2.5 pr-1 text-[13px] text-[var(--text-secondary)]"
           >
             <Hash size={12} />
@@ -94,7 +104,7 @@ export default function PostTagManagerModal({open, groupId, tags, onClose, onCha
             </button>
           </li>
         ))}
-      </ul>
+      </ListMotion>
 
       <ConfirmDialog
         open={Boolean(deleting)}

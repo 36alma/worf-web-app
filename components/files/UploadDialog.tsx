@@ -6,6 +6,7 @@ import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import FileDropzone from '@/components/files/FileDropzone';
 import UploadItemRow from '@/components/files/UploadItemRow';
+import ListMotion from '@/components/ui/ListMotion';
 import type { UploadItem } from '@/hooks/useUploadQueue';
 import { uploadFileSchema, ALLOWED_MIME_TYPES } from '@/lib/validation/files';
 import { sanitizeFilename } from '@/lib/utils/formatFiles';
@@ -83,15 +84,17 @@ export default function UploadDialog({ open, onClose, enqueue, items, onRetry, o
           <span className="text-xs text-[var(--text-tertiary)]">{t('upload.dropzoneHint')}</span>
         </FileDropzone>
 
-        {items.length === 0 && <p className="text-center text-xs text-[var(--text-tertiary)]">{t('upload.empty')}</p>}
-
-        {items.length > 0 && (
-          <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
-            {items.map((item) => (
-              <UploadItemRow key={item.id} item={item} onRetry={onRetry} onRemove={onRemove} />
-            ))}
-          </div>
-        )}
+        <ListMotion
+          ids={items.map((item) => item.id)}
+          whenEmpty={<p className="motion-fade-in text-center text-xs text-[var(--text-tertiary)]">{t('upload.empty')}</p>}
+          className="space-y-2 border-t border-[var(--border-subtle)] pt-3"
+        >
+          {items.map((item) => (
+            <div key={item.id} data-motion-id={item.id} className="rounded-[var(--radius-sm)]">
+              <UploadItemRow item={item} onRetry={onRetry} onRemove={onRemove} />
+            </div>
+          ))}
+        </ListMotion>
 
         <div className="flex justify-end gap-3 pt-2">
           <Button type="button" variant="secondary" onClick={onClose}>

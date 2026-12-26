@@ -88,7 +88,7 @@ export default function FilesBreadcrumb({ folderId, basePath }: FilesBreadcrumbP
   const hidden = collapsed ? segments.slice(1, segments.length - (MAX_VISIBLE_SEGMENTS - 1)) : [];
 
   return (
-    <nav aria-label={t('breadcrumb.label')} className="flex items-center gap-1.5 overflow-x-auto text-sm text-[var(--text-secondary)]">
+    <nav aria-label={t('breadcrumb.label')} className="flex flex-wrap items-center gap-x-1.5 text-sm text-[var(--text-secondary)]">
       {isIncomplete && (
         <span
           className="shrink-0 text-[var(--text-tertiary)]"
@@ -99,13 +99,13 @@ export default function FilesBreadcrumb({ folderId, basePath }: FilesBreadcrumbP
         </span>
       )}
       <DroppableCrumb folderId={null} disabled={folderId === null}>
-        <Link href={rootHref} className="shrink-0 hover:text-[var(--text-primary)] hover:underline">
+        <Link href={rootHref} className="hover:text-[var(--text-primary)] hover:underline">
           {t('page.title')}
         </Link>
       </DroppableCrumb>
       {visible.map((segment, index) => (
-        <span key={segment.id} className="flex shrink-0 items-center gap-1.5">
-          <ChevronRight size={14} strokeWidth={1.75} className="text-[var(--text-tertiary)]" />
+        <span key={segment.id} className="flex min-w-0 max-w-full items-center gap-1.5">
+          <ChevronRight size={14} strokeWidth={1.75} className="shrink-0 text-[var(--text-tertiary)]" />
           {collapsed && index === 1 && hidden.length > 0 && (
             <>
               <DropdownMenu>
@@ -120,14 +120,14 @@ export default function FilesBreadcrumb({ folderId, basePath }: FilesBreadcrumbP
                   ))}
                 </DropdownMenuContent>
               </DropdownMenu>
-              <ChevronRight size={14} strokeWidth={1.75} className="text-[var(--text-tertiary)]" />
+              <ChevronRight size={14} strokeWidth={1.75} className="shrink-0 text-[var(--text-tertiary)]" />
             </>
           )}
           {index === visible.length - 1 ? (
-            <span className="font-medium text-[var(--text-primary)]">{segment.name}</span>
+            <span className="truncate font-medium text-[var(--text-primary)]">{segment.name}</span>
           ) : (
             <DroppableCrumb folderId={segment.id}>
-              <Link href={`/${locale}${basePath}/folder/${encodeURIComponent(segment.id)}`} className="hover:text-[var(--text-primary)] hover:underline">
+              <Link href={`/${locale}${basePath}/folder/${encodeURIComponent(segment.id)}`} className="block min-h-0 truncate hover:text-[var(--text-primary)] hover:underline">
                 {segment.name}
               </Link>
             </DroppableCrumb>
@@ -141,7 +141,7 @@ export default function FilesBreadcrumb({ folderId, basePath }: FilesBreadcrumbP
 function DroppableCrumb({ folderId, disabled, children }: { folderId: string | null; disabled?: boolean; children: ReactNode }) {
   const { setNodeRef, isOver } = useDroppable({ id: `folder-drop:${folderId ?? 'root'}`, data: { folderId }, disabled });
   return (
-    <span ref={setNodeRef} className={clsx('shrink-0 rounded px-0.5', isOver && !disabled && 'bg-[var(--bg-active)] ring-2 ring-inset ring-[var(--accent)]')}>
+    <span ref={setNodeRef} className={clsx('min-w-0 rounded px-0.5', isOver && !disabled && 'bg-[var(--bg-active)] ring-2 ring-inset ring-[var(--accent)]')}>
       {children}
     </span>
   );

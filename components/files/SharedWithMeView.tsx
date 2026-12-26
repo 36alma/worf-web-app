@@ -44,6 +44,7 @@ export default function SharedWithMeView({ groupId }: SharedWithMeViewProps = {}
   const [facets, setFacets] = useState<Facets | null>(null);
   const [total, setTotal] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
 
   // Debounce the free-text search into the filter.
   useEffect(() => {
@@ -77,12 +78,15 @@ export default function SharedWithMeView({ groupId }: SharedWithMeViewProps = {}
   }, [groupId]);
 
   const loadMore = async () => {
+    setIsLoadingMore(true);
     try {
       const response = await getSharedWithMeFiles(filter, files.length, PAGE_SIZE);
       setFiles((current) => [...current, ...response.data.files]);
       setTotal(response.data.total);
     } catch (error) {
       fail(error);
+    } finally {
+      setIsLoadingMore(false);
     }
   };
 
@@ -191,11 +195,13 @@ export default function SharedWithMeView({ groupId }: SharedWithMeViewProps = {}
       {isLoading && entries.length === 0 ? (
         <div className="h-10 w-full animate-pulse rounded-lg bg-[var(--bg-elevated)]" />
       ) : entries.length === 0 ? (
-        <p className="text-sm text-[var(--text-tertiary)]">{t('sharedWithMe.filters.noResults')}</p>
+        <p className="motion-fade-in text-sm text-[var(--text-tertiary)]">{t('sharedWithMe.filters.noResults')}</p>
       ) : (
         <FileTable
           groupsByFileId={groupId ? undefined : groupsByFileId}
           entries={entries}
+          scope={`${files.length}|${JSON.stringify(filter)}`}
+          isReloading={isLoading}
           selectedIds={new Set()}
           onToggleSelect={() => undefined}
           onOpenFile={setSelectedFileId}
@@ -206,9 +212,9 @@ export default function SharedWithMeView({ groupId }: SharedWithMeViewProps = {}
           starrable={false}
         />
       )}
-      {!isLoading && files.length < total && (
+      {files.length < total && (
         <div className="flex justify-center">
-          <Button type="button" variant="secondary" onClick={() => void loadMore()}>{t('table.loadMore')}</Button>
+          <Button type="button" variant="secondary" loading={isLoadingMore} disabled={isLoading} onClick={() => void loadMore()}>{t('table.loadMore')}</Button>
         </div>
       )}
 

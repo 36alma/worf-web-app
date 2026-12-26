@@ -1,13 +1,17 @@
 'use client';
 
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useState} from 'react';
 import {useLocale, useTranslations} from 'next-intl';
 import toast from 'react-hot-toast';
 import {CornerDownRight, MessageSquare, Pencil, Trash2} from 'lucide-react';
 import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import ListMotion from '@/components/ui/ListMotion';
+import Skeleton from '@/components/ui/Skeleton';
 import {Textarea} from '@/components/ui/Textarea';
 import ReactionBar from '@/components/posts/ReactionBar';
+import {useBusyKeys} from '@/hooks/useBusyKeys';
+import {useReloadable} from '@/hooks/useReloadable';
 import {
   createPostComment,
   deletePostComment,
@@ -17,6 +21,7 @@ import {
   type PostReactionEmoji
 } from '@/lib/api/posts';
 import {findArray, httpStatus, normalizeComment, numberField, type PostComment} from '@/lib/posts/model';
+import {stableKeys} from '@/lib/utils/stableKeys';
 import {formatDateTime} from '@/components/posts/PostReadScreen';
 
 const PAGE_SIZE = 20;
@@ -29,7 +34,23 @@ interface PostCommentsProps {
   canDeleteOther: boolean;
 }
 
-type Draft = {mode: 'reply'; parentId: string} | {mode: 'edit'; commentId: string};
+interface Draft {
+  mode: 'reply' | 'edit';
+  /** The comment replied to or edited, by its key: a reload in the meantime gives it another id. */
+  key: string;
+}
+
+interface LoadedComments {
+  comments: PostComment[];
+  total: number;
+  pages: number;
+  hasMore: boolean;
+}
+
+const commentKey = (comment: PostComment) => `${comment.createdAt}|${comment.author?.name ?? ''}`;
+
+/** A deleted comment only stays visible as a placeholder for its replies. */
+const isShown = (comment: PostComment) => !comment.deleted || comment.replies.length > 0;
 
 const patchComment = (list: PostComment[], id: string, patch: (comment: PostComment) => PostComment): PostComment[] =>
   list.map((comment) =>
@@ -41,46 +62,42 @@ export default function PostComments({groupId, postId, canComment, canDeleteOthe
   const postsT = useTranslations('posts');
   const locale = useLocale();
 
-  const [comments, setComments] = useState<PostComment[]>([]);
-  const [total, setTotal] = useState(0);
   const [pages, setPages] = useState(1);
-  const [hasMore, setHasMore] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [newText, setNewText] = useState('');
   const [draft, setDraft] = useState<Draft | null>(null);
   const [draftText, setDraftText] = useState('');
   const [busy, setBusy] = useState(false);
-  const [deletingId, setDeletingId] = useState('');
+  const {busyKeys, runBusy} = useBusyKeys();
+  const [deleting, setDeleting] = useState<{comment: PostComment; key: string} | null>(null);
 
-  const load = useCallback(
-    async (pageCount: number) => {
-      try {
-        const results = await Promise.all(
-          Array.from({length: pageCount}, (_, index) => getPostComments(groupId, postId, index + 1, PAGE_SIZE))
-        );
-        const merged = results.flatMap((response) =>
-          findArray(response.data, ['comments'])
-            .map(normalizeComment)
-            .filter((comment): comment is PostComment => Boolean(comment))
-        );
-        const lastPage = findArray(results[results.length - 1]?.data, ['comments']);
-        setComments(merged);
-        setHasMore(lastPage.length === PAGE_SIZE);
-        setTotal(numberField(results[results.length - 1]?.data, ['total_comments'], merged.length));
-        setPages(pageCount);
-      } catch {
-        toast.error(t('loadError'));
-      } finally {
-        setLoading(false);
-      }
-    },
-    [groupId, postId, t]
-  );
+  const load = useCallback(async (): Promise<LoadedComments> => {
+    try {
+      const results = await Promise.all(
+        Array.from({length: pages}, (_, index) => getPostComments(groupId, postId, index + 1, PAGE_SIZE))
+      );
+      const comments = results.flatMap((response) =>
+        findArray(response.data, ['comments'])
+          .map(normalizeComment)
+          .filter((comment): comment is PostComment => Boolean(comment))
+      );
+      const lastPage = results[results.length - 1]?.data;
+      return {
+        comments,
+        total: numberField(lastPage, ['total_comments'], comments.length),
+        pages,
+        hasMore: findArray(lastPage, ['comments']).length === PAGE_SIZE
+      };
+    } catch (error) {
+      toast.error(t('loadError'));
+      throw error;
+    }
+  }, [groupId, postId, pages, t]);
+  const {data, isLoading, isInitialLoading, reload, update} = useReloadable(load, `${groupId ?? ''}|${postId}`);
 
-  useEffect(() => {
-    setLoading(true);
-    void load(1);
-  }, [load]);
+  const comments = (data?.comments ?? []).filter(isShown);
+  const listed = comments.flatMap((comment) => [comment, ...comment.replies.filter(isShown)]);
+  const keys = stableKeys(listed, commentKey);
+  const keyOf = new Map(listed.map((comment, index) => [comment, keys[index]]));
 
   const reportError = (error: unknown, fallback: string) => {
     toast.error(httpStatus(error) === 403 ? t('forbidden') : fallback);
@@ -93,7 +110,8 @@ export default function PostComments({groupId, postId, canComment, canDeleteOthe
     try {
       await createPostComment(groupId, postId, content);
       setNewText('');
-      await load(pages);
+      toast.success(t('added'));
+      await reload();
     } catch (error) {
       reportError(error, t('saveError'));
     } finally {
@@ -103,17 +121,18 @@ export default function PostComments({groupId, postId, canComment, canDeleteOthe
 
   const submitDraft = async () => {
     const content = draftText.trim();
-    if (!draft || !content) return;
+    const target = draft && listed.find((comment) => keyOf.get(comment) === draft.key);
+    if (!target || !content) return;
     setBusy(true);
     try {
       if (draft.mode === 'reply') {
-        await createPostComment(groupId, postId, content, draft.parentId);
+        await createPostComment(groupId, postId, content, target.id);
       } else {
-        await modifyPostComment(groupId, draft.commentId, content);
+        await modifyPostComment(groupId, target.id, content);
       }
       setDraft(null);
       setDraftText('');
-      await load(pages);
+      await reload();
     } catch (error) {
       reportError(error, t('saveError'));
     } finally {
@@ -121,26 +140,27 @@ export default function PostComments({groupId, postId, canComment, canDeleteOthe
     }
   };
 
-  const confirmDelete = async () => {
-    const id = deletingId;
-    setDeletingId('');
-    try {
-      await deletePostComment(groupId, id);
-      await load(pages);
-    } catch (error) {
-      reportError(error, t('deleteError'));
-    }
-  };
+  const confirmDelete = () =>
+    deleting &&
+    runBusy([deleting.key], async () => {
+      try {
+        await deletePostComment(groupId, deleting.comment.id);
+        await reload();
+      } catch (error) {
+        reportError(error, t('deleteError'));
+      }
+    });
 
   const toggleReaction = async (comment: PostComment, emoji: PostReactionEmoji, on: boolean) => {
     const apply = (state: boolean) =>
-      setComments((list) =>
-        patchComment(list, comment.id, (current) => ({
-          ...current,
-          myReactions: state ? [...current.myReactions, emoji] : current.myReactions.filter((e) => e !== emoji),
-          reactions: {...current.reactions, [emoji]: Math.max(0, (current.reactions[emoji] ?? 0) + (state ? 1 : -1))}
+      update((current) => ({
+        ...current,
+        comments: patchComment(current.comments, comment.id, (patched) => ({
+          ...patched,
+          myReactions: state ? [...patched.myReactions, emoji] : patched.myReactions.filter((e) => e !== emoji),
+          reactions: {...patched.reactions, [emoji]: Math.max(0, (patched.reactions[emoji] ?? 0) + (state ? 1 : -1))}
         }))
-      );
+      }));
     apply(on);
     try {
       await togglePostReaction(groupId, {post_id: postId, comment_id: comment.id, emoji}, on);
@@ -151,7 +171,7 @@ export default function PostComments({groupId, postId, canComment, canDeleteOthe
   };
 
   const renderEditor = (onCancel: () => void) => (
-    <div className="mt-2 space-y-2">
+    <div className="motion-rise-in mt-2 space-y-2">
       <Textarea
         value={draftText}
         maxLength={MAX_LENGTH}
@@ -164,7 +184,7 @@ export default function PostComments({groupId, postId, canComment, canDeleteOthe
         <Button size="sm" variant="ghost" onClick={onCancel} disabled={busy}>
           {t('cancel')}
         </Button>
-        <Button size="sm" variant="primary" onClick={() => void submitDraft()} disabled={busy || !draftText.trim()}>
+        <Button size="sm" variant="primary" onClick={() => void submitDraft()} loading={busy} disabled={busy || !draftText.trim()}>
           {draft?.mode === 'edit' ? t('save') : t('reply')}
         </Button>
       </div>
@@ -172,16 +192,20 @@ export default function PostComments({groupId, postId, canComment, canDeleteOthe
   );
 
   const renderComment = (comment: PostComment, isReply: boolean) => {
-    const editing = draft?.mode === 'edit' && draft.commentId === comment.id;
-    const replying = draft?.mode === 'reply' && draft.parentId === comment.id;
+    const key = keyOf.get(comment)!;
+    const replies = comment.replies.filter(isShown);
+    const editing = draft?.mode === 'edit' && draft.key === key;
+    const replying = draft?.mode === 'reply' && draft.key === key;
     const canDelete = !comment.deleted && (comment.isMine || canDeleteOther);
     const authorName = comment.author ? comment.author.name || postsT('unknownAuthor') : t('deletedUser');
 
-    // A deleted top-level comment only stays visible as a placeholder for its replies.
-    if (comment.deleted && comment.replies.length === 0) return null;
-
     return (
-      <li key={comment.id} className={isReply ? 'mt-3 border-l border-[var(--border-subtle)] pl-3' : 'py-3'}>
+      <li
+        key={key}
+        data-motion-id={key}
+        data-busy={busyKeys.has(key) || undefined}
+        className={isReply ? 'mt-3 border-l border-[var(--border-subtle)] pl-3' : 'py-3'}
+      >
         {comment.deleted ? (
           <p className="text-[13px] italic text-[var(--text-tertiary)]">{t('deletedComment')}</p>
         ) : (
@@ -209,7 +233,7 @@ export default function PostComments({groupId, postId, canComment, canDeleteOthe
                     type="button"
                     className="inline-flex items-center gap-1 text-xs text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
                     onClick={() => {
-                      setDraft({mode: 'reply', parentId: comment.id});
+                      setDraft({mode: 'reply', key});
                       setDraftText('');
                     }}
                   >
@@ -221,7 +245,7 @@ export default function PostComments({groupId, postId, canComment, canDeleteOthe
                     type="button"
                     className="inline-flex items-center gap-1 text-xs text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
                     onClick={() => {
-                      setDraft({mode: 'edit', commentId: comment.id});
+                      setDraft({mode: 'edit', key});
                       setDraftText(comment.content);
                     }}
                   >
@@ -232,7 +256,7 @@ export default function PostComments({groupId, postId, canComment, canDeleteOthe
                   <button
                     type="button"
                     className="inline-flex items-center gap-1 text-xs text-[var(--text-tertiary)] hover:text-[var(--danger)]"
-                    onClick={() => setDeletingId(comment.id)}
+                    onClick={() => setDeleting({comment, key})}
                   >
                     <Trash2 size={12} /> {t('delete')}
                   </button>
@@ -242,11 +266,11 @@ export default function PostComments({groupId, postId, canComment, canDeleteOthe
           </>
         )}
 
-        {(comment.replies.length > 0 || replying) && (
-          <ul>
-            {comment.replies.map((reply) => renderComment(reply, true))}
+        {!isReply && (
+          <ListMotion as="ul" ids={replies.map((reply) => keyOf.get(reply)!)}>
+            {replies.map((reply) => renderComment(reply, true))}
             {replying && <li className="mt-3 border-l border-[var(--border-subtle)] pl-3">{renderEditor(() => setDraft(null))}</li>}
-          </ul>
+          </ListMotion>
         )}
       </li>
     );
@@ -256,7 +280,7 @@ export default function PostComments({groupId, postId, canComment, canDeleteOthe
     <section className="surface rounded-xl p-4 md:p-6">
       <h3 className="mb-3 flex items-center gap-2 text-[15px] font-semibold text-[var(--text-primary)]">
         <MessageSquare size={16} strokeWidth={1.75} />
-        {t('title', {count: total})}
+        {t('title', {count: data?.total ?? 0})}
       </h3>
 
       {canComment && (
@@ -272,34 +296,50 @@ export default function PostComments({groupId, postId, canComment, canDeleteOthe
             <span>
               {newText.length}/{MAX_LENGTH}
             </span>
-            <Button size="sm" variant="primary" onClick={() => void submitNew()} disabled={busy || !newText.trim()}>
+            <Button size="sm" variant="primary" onClick={() => void submitNew()} loading={busy && !draft} disabled={busy || !newText.trim()}>
               {t('submit')}
             </Button>
           </div>
         </div>
       )}
 
-      {loading ? (
-        <p className="text-sm text-[var(--text-tertiary)]">{t('loading')}</p>
-      ) : comments.length === 0 ? (
-        <p className="text-sm text-[var(--text-tertiary)]">{t('empty')}</p>
+      {isInitialLoading ? (
+        <div className="space-y-3 py-3" role="status" aria-label={t('loading')}>
+          <Skeleton className="h-14 w-full" />
+          <Skeleton className="h-14 w-full" />
+        </div>
       ) : (
-        <ul className="divide-y divide-[var(--border-subtle)]">{comments.map((comment) => renderComment(comment, false))}</ul>
+        <ListMotion
+          as="ul"
+          ids={comments.map((comment) => keyOf.get(comment)!)}
+          scope={String(data?.pages)}
+          reveal
+          className="divide-y divide-[var(--border-subtle)]"
+          whenEmpty={<p className="motion-fade-in text-sm text-[var(--text-tertiary)]">{t('empty')}</p>}
+        >
+          {comments.map((comment) => renderComment(comment, false))}
+        </ListMotion>
       )}
 
-      {!loading && hasMore && (
+      {data?.hasMore && (
         <div className="mt-3 flex justify-center">
-          <Button size="sm" variant="ghost" onClick={() => void load(pages + 1)}>
+          <Button
+            size="sm"
+            variant="ghost"
+            loading={isLoading && pages > data.pages}
+            // After a failed attempt the page is already asked for, so only the request has to be repeated.
+            onClick={() => (pages > data.pages ? void reload() : setPages(pages + 1))}
+          >
             {t('loadMore')}
           </Button>
         </div>
       )}
 
       <ConfirmDialog
-        open={Boolean(deletingId)}
+        open={deleting !== null}
         title={t('deleteTitle')}
         message={t('deleteMessage')}
-        onCancel={() => setDeletingId('')}
+        onCancel={() => setDeleting(null)}
         onConfirm={() => void confirmDelete()}
       />
     </section>

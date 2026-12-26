@@ -3,6 +3,9 @@ import rehypeRaw from 'rehype-raw';
 import rehypeSanitize, {defaultSchema} from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
 
+/** The alignment that the editor writes, and no other style. */
+const alignment: [string, RegExp] = ['style', /^text-align: ?(left|center|right|justify);?$/];
+
 interface MarkdownRendererProps {
   content: string;
   className?: string;
@@ -18,6 +21,9 @@ export default function MarkdownRenderer({content, className = ''}: MarkdownRend
     tagNames: [...(defaultSchema.tagNames || []), 'details', 'summary', 'mark', 'sub', 'sup', 'kbd', 'ins', 'del'],
     attributes: {
       ...defaultSchema.attributes,
+      p: [...(defaultSchema.attributes?.p || []), alignment],
+      h1: [...(defaultSchema.attributes?.h1 || []), alignment],
+      h2: [...(defaultSchema.attributes?.h2 || []), alignment],
       table: [...(defaultSchema.attributes?.table || []), 'style'],
       td: [...(defaultSchema.attributes?.td || []), 'align', 'colspan', 'rowspan', 'style'],
       th: [...(defaultSchema.attributes?.th || []), 'align', 'colspan', 'rowspan', 'style'],

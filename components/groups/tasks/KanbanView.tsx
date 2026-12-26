@@ -16,11 +16,18 @@ import {
 import {sortableKeyboardCoordinates} from '@dnd-kit/sortable';
 import TaskColumn from './TaskColumn';
 import TaskCard from './TaskCard';
-import {Task, STATUSES, Sprint} from './types';
+import ListMotion from '@/components/ui/ListMotion';
+import {Task, STATUSES, Sprint, taskKey} from './types';
 import {translateTaskStatus} from '@/lib/i18n/tasks';
+import {stableKeys} from '@/lib/utils/stableKeys';
 
 export interface KanbanViewProps {
   tasks: Task[];
+  /** What decides which tasks are listed (see `ListMotion`). */
+  scope: string;
+  isReloading: boolean;
+  /** Tasks an action is running on, by `taskKey`. */
+  busyKeys: ReadonlySet<string>;
   permissions: any;
   onTaskClick: (task: Task) => void;
   selectedTaskIds: string[];
@@ -32,6 +39,9 @@ export interface KanbanViewProps {
 
 export default function KanbanView({
   tasks,
+  scope,
+  isReloading,
+  busyKeys,
   permissions,
   onTaskClick,
   selectedTaskIds,
@@ -41,18 +51,14 @@ export default function KanbanView({
   sprintsById
 }: KanbanViewProps) {
   const t = useTranslations('tasks');
-  // Local state for optimistic drag & drop
-  const [localTasks, setLocalTasks] = useState<Task[]>(tasks);
+  /** The board in the middle of a drag, with the card already in the column it is over. */
+  const [draggedTasks, setDraggedTasks] = useState<Task[] | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
-
-  // Sync with upstream tasks
-  useMemo(() => {
-    setLocalTasks(tasks);
-  }, [tasks]);
+  const shownTasks = draggedTasks ?? tasks;
 
   const activeTask = useMemo(
-    () => localTasks.find((t) => t.id === activeId),
-    [activeId, localTasks]
+    () => shownTasks.find((t) => t.id === activeId),
+    [activeId, shownTasks]
   );
 
   const sensors = useSensors(
@@ -84,56 +90,59 @@ export default function KanbanView({
     const isOverColumn = (STATUSES as readonly string[]).includes(overId);
 
     if (isActiveTask) {
-      setLocalTasks((tasks) => {
-        const activeIndex = tasks.findIndex((t) => t.id === activeId);
+      setDraggedTasks((current) => {
+        const shown = current ?? tasks;
+        const activeIndex = shown.findIndex((t) => t.id === activeId);
         let overIndex = -1;
+        if (activeIndex === -1) return current;
 
         if (isOverTask) {
-          overIndex = tasks.findIndex((t) => t.id === overId);
+          overIndex = shown.findIndex((t) => t.id === overId);
+          if (overIndex === -1) return current;
           // Same column reorder
-          if (tasks[activeIndex].status === tasks[overIndex].status) {
+          if (shown[activeIndex].status === shown[overIndex].status) {
              // For simple visual reorder
-            const newTasks = [...tasks];
+            const newTasks = [...shown];
             const [moved] = newTasks.splice(activeIndex, 1);
             newTasks.splice(overIndex, 0, moved);
             return newTasks;
           }
           // Cross column reorder
-          const newTasks = [...tasks];
-          newTasks[activeIndex] = {...newTasks[activeIndex], status: tasks[overIndex].status};
+          const newTasks = [...shown];
+          newTasks[activeIndex] = {...newTasks[activeIndex], status: shown[overIndex].status};
           const [moved] = newTasks.splice(activeIndex, 1);
           newTasks.splice(overIndex + (activeIndex < overIndex ? -1 : 0), 0, moved);
           return newTasks;
         }
 
         if (isOverColumn) {
-          const newTasks = [...tasks];
+          const newTasks = [...shown];
           newTasks[activeIndex] = {...newTasks[activeIndex], status: overId};
           return newTasks;
         }
 
-        return tasks;
+        return current;
       });
     }
   };
 
-  const handleDragEnd = async (event: DragEndEvent) => {
+  const stopDragging = () => {
     setActiveId(null);
-    const {active, over} = event;
-    if (!over) {
-      setLocalTasks(tasks); // revert
-      return;
-    }
+    setDraggedTasks(null);
+  };
 
-    const task = localTasks.find(t => t.id === active.id);
-    const destinationCol = (STATUSES as readonly string[]).includes(over.id as string) 
-      ? over.id as string 
+  const handleDragEnd = async (event: DragEndEvent) => {
+    stopDragging();
+    const {active, over} = event;
+    if (!over) return;
+
+    const task = tasks.find((t) => t.id === active.id);
+    const destinationCol = (STATUSES as readonly string[]).includes(over.id as string)
+      ? over.id as string
       : over.data.current?.task?.status;
 
-    if (!task || !destinationCol) {
-      setLocalTasks(tasks); // revert
-      return;
-    }
+    // Back in its own column there is nothing to save: the order inside a column is not kept.
+    if (!task || !destinationCol || task.status === destinationCol) return;
 
     // Call upstream
     await onTaskMove(task.id, destinationCol);
@@ -145,6 +154,11 @@ export default function KanbanView({
     }),
   };
 
+  const keys = stableKeys(tasks, taskKey);
+  const motionIds = new Map(tasks.map((task, index) => [task.id, keys[index]]));
+  // Column by column, as saved: a card glides to its place when it is dropped or its status changes, not while dragged.
+  const savedOrder = STATUSES.flatMap((status) => tasks.flatMap((task, index) => (task.status === status ? keys[index] : [])));
+
   return (
     <DndContext
       sensors={sensors}
@@ -152,12 +166,18 @@ export default function KanbanView({
       onDragStart={handleDragStart}
       onDragOver={handleDragOver}
       onDragEnd={handleDragEnd}
+      onDragCancel={stopDragging}
     >
       {/* Mobile: horizontal snap-scroll; Desktop: flex row */}
-      <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-4 custom-scrollbar
-                      lg:flex-1 lg:items-start lg:gap-4 lg:overflow-visible">
+      <ListMotion
+        ids={savedOrder}
+        scope={scope}
+        aria-busy={isReloading}
+        className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-4 custom-scrollbar
+                   lg:flex-1 lg:items-start lg:gap-4 lg:overflow-visible"
+      >
         {STATUSES.map((status) => {
-          const colTasks = localTasks.filter((t) => t.status === status);
+          const colTasks = shownTasks.filter((t) => t.status === status);
           return (
             <div
               key={status}
@@ -167,6 +187,8 @@ export default function KanbanView({
                 id={status}
                 title={translateTaskStatus(t, status)}
                 tasks={colTasks}
+                motionIds={motionIds}
+                busyKeys={busyKeys}
                 wipLimit={status === 'IN_PROGRESS' ? 5 : undefined}
                 permissions={permissions}
                 onTaskClick={onTaskClick}
@@ -178,7 +200,7 @@ export default function KanbanView({
             </div>
           );
         })}
-      </div>
+      </ListMotion>
 
       <DragOverlay dropAnimation={dropAnimationConfig}>
         {activeTask ? (

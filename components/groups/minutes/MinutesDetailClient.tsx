@@ -24,6 +24,7 @@ import type {MeetingMinutes} from './types';
 import {getWitnessState, resolveCurrentUserId} from './witness';
 import {collectWitnessFlags} from './witnessIssues';
 import {useGroupMembers} from '@/hooks/useGroupMembers';
+import {usePageTitle} from '@/hooks/usePageTitle';
 import {getMinutes, modifyMinutes} from '@/lib/api/minutes';
 import {translateMinutesApiError} from '@/lib/i18n/minutes';
 import {useAuthStore} from '@/lib/store/authStore';
@@ -70,6 +71,7 @@ export default function MinutesDetailClient({groupId, minutesId, permissions}: M
   const [finalizeIssue, setFinalizeIssue] = useState<FinalizeIssue | null>(null);
   const authUser = useAuthStore((s) => s.user);
   const members = useGroupMembers(groupId);
+  usePageTitle(minutes?.subject ?? '');
 
   /** `silent` re-fetches in place (after a vote / finalize) instead of swapping the page for a skeleton. */
   const load = useCallback(

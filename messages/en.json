@@ -80,6 +80,12 @@
   },
   "dashboard": {
     "title": "Dashboard",
+    "snow": {
+      "label": "Snowfall",
+      "turn_on": "Let it snow",
+      "turn_off": "Stop the snow",
+      "hint": "Drag across the settled snow to roll a snowball. Stack three of them to build a snowman, but a ball that grows too big falls apart."
+    },
     "welcome": "Welcome to WORF Admin",
     "active_groups": "Active groups",
     "open_tasks": "Open tasks",
@@ -193,7 +199,10 @@
   },
   "groups": {
     "title": "Groups",
-    "placeholder": "Group list, role manager, and permission matrix will be rendered here.",
+    "empty": "You are not a member of any group yet.",
+    "load_error": "The groups could not be loaded.",
+    "retry": "Retry",
+    "member_count": "{count, plural, one {# member} other {# members}}",
     "team_selector_label": "Team selector",
     "team_selector_placeholder": "Select a team",
     "team_selector_empty": "You are not a member of any group.",
@@ -356,6 +365,7 @@
       "add": "Attach file",
       "label": "Label",
       "remove_confirm": "Remove this attachment?",
+      "remove": "Remove",
       "export_pdf": "Export as PDF",
       "exported": "PDF exported and attached.",
       "download": "Download",
@@ -1854,6 +1864,7 @@
       "loading": "Loading comments…",
       "empty": "No comments yet.",
       "loadMore": "Load more",
+      "added": "Comment added",
       "loadError": "Failed to load comments",
       "saveError": "Failed to save comment",
       "deleteError": "Failed to delete comment",
@@ -1927,7 +1938,6 @@
     },
     "action_accept": "Accept",
     "action_decline": "Decline",
-    "action_busy": "Working...",
     "action_accepted": "Accepted",
     "action_declined": "Declined",
     "mark_read": "Mark as read",
@@ -2050,7 +2060,7 @@
     "delete": "Delete",
     "yes": "Yes",
     "no": "No",
-    "none": "None",
+    "no_role": "No role",
     "filter": {
       "noRole": "No role"
     },
@@ -2070,10 +2080,13 @@
     "add_tab": "Add",
     "group_members_current": "Current members",
     "no_members": "This group has no members yet.",
+    "no_members_hint": "Add members so that you can work together.",
     "add_member": "Add member",
     "remove_member": "Remove",
     "select_user": "Select user",
     "no_available_users": "No users available to add.",
+    "no_available_users_hint": "All users are already members of this group.",
+    "members_count": "{count, plural, one {# member} other {# members}}",
     "members_page": "Page {page}",
     "members_total": "Total: {total}",
     "members_prev": "Previous",
@@ -2088,6 +2101,9 @@
     "set_role_success": "Role assigned successfully.",
     "set_role_error": "Failed to assign role.",
     "edit_user_title": "Edit user",
+    "user_details": "Details",
+    "user_details_title": "User details",
+    "close": "Close",
     "delete_user_title": "Delete user",
     "delete_user_confirm": "Are you sure you want to delete {name}? This action cannot be undone.",
     "deleting": "Deleting...",
@@ -2347,6 +2363,11 @@
     }
   },
   "group_detail": {
+    "header": {
+      "created": "Created: {date}",
+      "created_unknown": "unknown",
+      "members": "<n>{count}</n> {count, plural, one {member} other {members}}"
+    },
     "general": {
       "tab_title": "General",
       "title": "Basic Information",
@@ -2383,6 +2404,8 @@
       "add_button": "Add Member",
       "table_user": "User",
       "table_role": "Role",
+      "unknown_name": "Unknown",
+      "no_email": "No email address",
       "loading": "Loading members...",
       "empty": "No members in the group",
       "empty_hint": "Add new members using the button above.",

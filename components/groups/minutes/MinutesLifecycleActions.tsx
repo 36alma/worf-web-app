@@ -7,6 +7,7 @@ import {Archive, ArchiveRestore, Trash2} from 'lucide-react';
 import toast from 'react-hot-toast';
 import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import {useLingering} from '@/hooks/useLingering';
 import type {MinutesStatus} from './types';
 import {archiveMinutes, deleteMinutes, unarchiveMinutes} from '@/lib/api/minutes';
 import {translateMinutesApiError} from '@/lib/i18n/minutes';
@@ -56,6 +57,7 @@ export default function MinutesLifecycleActions({
   const locale = useLocale();
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState<Pending>(null);
+  const shownConfirm = useLingering(confirming);
 
   if (!canArchive && !canDelete) return null;
 
@@ -135,12 +137,12 @@ export default function MinutesLifecycleActions({
         </Button>
       )}
 
-      {confirming && (
+      {shownConfirm && (
         <ConfirmDialog
-          open
-          title={copy[confirming].title}
-          message={copy[confirming].message}
-          confirmLabel={copy[confirming].confirmLabel}
+          open={confirming !== null}
+          title={copy[shownConfirm].title}
+          message={copy[shownConfirm].message}
+          confirmLabel={copy[shownConfirm].confirmLabel}
           onCancel={() => setConfirming(null)}
           onConfirm={runConfirmed}
         />

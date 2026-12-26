@@ -1,6 +1,6 @@
 'use client';
 
-import {useEffect, useState} from 'react';
+import {useState} from 'react';
 import {useTranslations} from 'next-intl';
 import {
   DndContext,
@@ -19,10 +19,13 @@ import toast from 'react-hot-toast';
 import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import {Input} from '@/components/ui/Input';
+import ListMotion from '@/components/ui/ListMotion';
+import {useBusyKeys} from '@/hooks/useBusyKeys';
 import {addPollOption, deletePollOption, modifyPollOption, reorderPollOptions} from '@/lib/api/polls';
 import {translatePollApiError} from '@/lib/i18n/polls';
 import {MAX_OPTION_LENGTH, MAX_POLL_OPTIONS} from '@/lib/polls/model';
 import type {PollOption} from '@/lib/polls/types';
+import {stableKeys} from '@/lib/utils/stableKeys';
 
 export interface PollOptionsEditorProps {
   groupId: string;
@@ -31,11 +34,12 @@ export interface PollOptionsEditorProps {
   /** `DRAFT` + `group.poll.modify`; otherwise a plain read-only list. */
   editable: boolean;
   /** Re-reads the poll after a change (also after a failed reorder, to undo the optimistic move). */
-  onChanged: () => void;
+  onChanged?: () => Promise<void>;
 }
 
 function OptionRow({
   option,
+  motionId,
   index,
   editable,
   busy,
@@ -43,6 +47,8 @@ function OptionRow({
   onDelete
 }: {
   option: PollOption;
+  /** The option's key in the list around it (see `ListMotion`). */
+  motionId: string;
   index: number;
   editable: boolean;
   busy: boolean;
@@ -57,8 +63,6 @@ function OptionRow({
     disabled: !editable || editing
   });
 
-  useEffect(() => setText(option.text), [option.text]);
-
   const save = async () => {
     const trimmed = text.trim();
     if (!trimmed || trimmed === option.text) {
@@ -72,6 +76,8 @@ function OptionRow({
   return (
     <li
       ref={setNodeRef}
+      data-motion-id={motionId}
+      data-busy={busy || undefined}
       style={{transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.4 : undefined}}
       className="flex items-center gap-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2"
     >
@@ -164,13 +170,14 @@ function OptionRow({
 
 export default function PollOptionsEditor({groupId, pollId, options, editable, onChanged}: PollOptionsEditorProps) {
   const t = useTranslations('polls');
-  const [items, setItems] = useState(options);
+  /** The new order while it is being saved; it is over as soon as the poll has been read again. */
+  const [reordering, setReordering] = useState<{from: PollOption[]; to: PollOption[]} | null>(null);
+  const items = reordering?.from === options ? reordering.to : options;
+  const keys = stableKeys(items, (option) => option.text);
   const [newText, setNewText] = useState('');
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const {busyKeys, runBusy} = useBusyKeys();
   const [adding, setAdding] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<PollOption | null>(null);
-
-  useEffect(() => setItems(options), [options]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {activationConstraint: {distance: 5}}),
@@ -183,13 +190,14 @@ export default function PollOptionsEditor({groupId, pollId, options, editable, o
     const to = items.findIndex((option) => option.id === over.id);
     if (from < 0 || to < 0) return;
     const reordered = arrayMove(items, from, to);
-    setItems(reordered);
+    setReordering({from: options, to: reordered});
     try {
       await reorderPollOptions({group_id: groupId, poll_id: pollId, option_ids: reordered.map((option) => option.id)});
     } catch (error) {
       toast.error(translatePollApiError(t, error));
+      setReordering(null);
     }
-    onChanged();
+    await onChanged?.();
   };
 
   const handleAdd = async () => {
@@ -199,7 +207,7 @@ export default function PollOptionsEditor({groupId, pollId, options, editable, o
     try {
       await addPollOption({group_id: groupId, poll_id: pollId, text});
       setNewText('');
-      onChanged();
+      await onChanged?.();
     } catch (error) {
       toast.error(translatePollApiError(t, error));
     } finally {
@@ -207,34 +215,30 @@ export default function PollOptionsEditor({groupId, pollId, options, editable, o
     }
   };
 
-  const handleRename = async (option: PollOption, text: string) => {
-    setBusyId(option.id);
-    try {
-      await modifyPollOption({group_id: groupId, poll_id: pollId, option_id: option.id, text});
-      onChanged();
-      return true;
-    } catch (error) {
-      toast.error(translatePollApiError(t, error));
-      return false;
-    } finally {
-      setBusyId(null);
-    }
+  const handleRename = async (option: PollOption, key: string, text: string) => {
+    let renamed = false;
+    await runBusy([key], async () => {
+      try {
+        await modifyPollOption({group_id: groupId, poll_id: pollId, option_id: option.id, text});
+        renamed = true;
+        await onChanged?.();
+      } catch (error) {
+        toast.error(translatePollApiError(t, error));
+      }
+    });
+    return renamed;
   };
 
-  const handleDelete = async () => {
-    const option = pendingDelete;
-    setPendingDelete(null);
-    if (!option) return;
-    setBusyId(option.id);
-    try {
-      await deletePollOption({group_id: groupId, poll_id: pollId, option_id: option.id});
-      onChanged();
-    } catch (error) {
-      toast.error(translatePollApiError(t, error));
-    } finally {
-      setBusyId(null);
-    }
-  };
+  const handleDelete = () =>
+    pendingDelete &&
+    runBusy([keys[items.indexOf(pendingDelete)]], async () => {
+      try {
+        await deletePollOption({group_id: groupId, poll_id: pollId, option_id: pendingDelete.id});
+        await onChanged?.();
+      } catch (error) {
+        toast.error(translatePollApiError(t, error));
+      }
+    });
 
   const limitReached = items.length >= MAX_POLL_OPTIONS;
 
@@ -242,27 +246,29 @@ export default function PollOptionsEditor({groupId, pollId, options, editable, o
     <section className="space-y-3">
       <h2 className="text-sm font-semibold text-[var(--text-primary)]">{t('options.title')}</h2>
 
-      {items.length === 0 ? (
-        <p className="text-sm text-[var(--text-tertiary)]">{t('options.empty')}</p>
-      ) : (
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={(event) => void handleDragEnd(event)}>
-          <SortableContext items={items.map((option) => option.id)} strategy={verticalListSortingStrategy}>
-            <ul className="space-y-2">
-              {items.map((option, index) => (
-                <OptionRow
-                  key={option.id}
-                  option={option}
-                  index={index}
-                  editable={editable}
-                  busy={busyId === option.id}
-                  onRename={(text) => handleRename(option, text)}
-                  onDelete={() => setPendingDelete(option)}
-                />
-              ))}
-            </ul>
-          </SortableContext>
-        </DndContext>
-      )}
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={(event) => void handleDragEnd(event)}>
+        <SortableContext items={items.map((option) => option.id)} strategy={verticalListSortingStrategy}>
+          <ListMotion
+            as="ul"
+            ids={keys}
+            className="space-y-2"
+            whenEmpty={<p className="motion-fade-in text-sm text-[var(--text-tertiary)]">{t('options.empty')}</p>}
+          >
+            {items.map((option, index) => (
+              <OptionRow
+                key={keys[index]}
+                motionId={keys[index]}
+                option={option}
+                index={index}
+                editable={editable}
+                busy={busyKeys.has(keys[index])}
+                onRename={(text) => handleRename(option, keys[index], text)}
+                onDelete={() => setPendingDelete(option)}
+              />
+            ))}
+          </ListMotion>
+        </SortableContext>
+      </DndContext>
 
       {editable && (
         <form

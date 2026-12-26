@@ -15,7 +15,7 @@ import type {ChipRef} from '../entities';
 import {useOpenErrorToast, type EntityHostProps} from './shared';
 
 /** `MinutesFormModal` (the header form) to create/edit, `MinutesViewModal` to open a chip. */
-export default function MinutesEntityModals({ctx, request, onDone}: EntityHostProps) {
+export default function MinutesEntityModals({open, ctx, request, onDone}: EntityHostProps) {
   const {groupId} = ctx;
   const t = useTranslations('group_minutes');
   const {hasPermission} = useGroupPermission();
@@ -73,45 +73,44 @@ export default function MinutesEntityModals({ctx, request, onDone}: EntityHostPr
     }
   };
 
-  if (request.mode === 'view' && !editing) {
-    return (
-      <MinutesViewModal
-        open
-        groupId={groupId}
-        minutesId={request.ref.id}
-        canModify={hasPermission('group.minutes.modify')}
-        canApprove={hasPermission('group.minutes.approve')}
-        onClose={() => onDone()}
-        onEdit={setEditing}
-        onLoadError={(error) => {
-          reportOpenError(error);
-          onDone();
-        }}
-      />
-    );
-  }
-
-  if (request.mode === 'modify' && !editing) return null;
-
   return (
-    <MinutesFormModal
-      open
-      title={editing ? t('editor.entities.minutes.modify_title') : t('editor.entities.minutes.create_title')}
-      groupId={groupId}
-      minutesId={editing?.id}
-      initial={
-        editing
-          ? {
-              subject: editing.subject,
-              meeting_date: toLocalInput(editing.meeting_date),
-              location: editing.location ?? '',
-              minute_taker_id: editing.minute_taker_id ?? ''
-            }
-          : undefined
-      }
-      submitting={submitting}
-      onSubmit={submit}
-      onClose={() => onDone(createdRef.current)}
-    />
+    <>
+      {request.mode === 'view' && (
+        <MinutesViewModal
+          open={open && !editing}
+          groupId={groupId}
+          minutesId={request.ref.id}
+          canModify={hasPermission('group.minutes.modify')}
+          canApprove={hasPermission('group.minutes.approve')}
+          onClose={() => onDone()}
+          onEdit={setEditing}
+          onLoadError={(error) => {
+            reportOpenError(error);
+            onDone();
+          }}
+        />
+      )}
+      {(editing || request.mode === 'create') && (
+        <MinutesFormModal
+          open={open}
+          title={editing ? t('editor.entities.minutes.modify_title') : t('editor.entities.minutes.create_title')}
+          groupId={groupId}
+          minutesId={editing?.id}
+          initial={
+            editing
+              ? {
+                  subject: editing.subject,
+                  meeting_date: toLocalInput(editing.meeting_date),
+                  location: editing.location ?? '',
+                  minute_taker_id: editing.minute_taker_id ?? ''
+                }
+              : undefined
+          }
+          submitting={submitting}
+          onSubmit={submit}
+          onClose={() => onDone(createdRef.current)}
+        />
+      )}
+    </>
   );
 }

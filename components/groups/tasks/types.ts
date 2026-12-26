@@ -88,6 +88,9 @@ export interface Task {
   location?: TaskLocation;
 }
 
+/** Tells a task apart from the others in every response; its `id` is encrypted afresh each time. */
+export const taskKey = (task: Pick<Task, 'issue_key' | 'created_at'>): string => `${task.issue_key}|${task.created_at}`;
+
 export type TaskLocation = 'BACKLOG' | 'BOTH' | 'SPRINT';
 
 export type SprintStatus = 'PLANNED' | 'ACTIVE' | 'CLOSED';

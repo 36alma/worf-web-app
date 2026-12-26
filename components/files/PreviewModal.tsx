@@ -8,6 +8,7 @@ import { ChevronLeft, ChevronRight, Download, Info, Star, X } from 'lucide-react
 import { getFileMetadata, requestDownload, buildDownloadUrl, starFile, unstarFile, type FileMetadataResponse } from '@/lib/api/files';
 import { translateFileApiError } from '@/lib/i18n/files';
 import { formatFileSize, formatUploadedAt } from '@/lib/utils/formatFiles';
+import { useLingering } from '@/hooks/useLingering';
 import FileTypeIcon from './FileTypeIcon';
 import ThumbnailImage from './ThumbnailImage';
 import type { FileEntry } from './entryTypes';
@@ -25,22 +26,24 @@ export default function PreviewModal({ files, currentFileId, onNavigate, onClose
   const [metadata, setMetadata] = useState<FileMetadataResponse | null>(null);
   const touchStartX = useRef(0);
 
-  const currentIndex = files.findIndex((f) => f.id === currentFileId);
+  // The last file stays on screen while the closed preview fades out.
+  const shownFileId = useLingering(currentFileId);
+  const currentIndex = files.findIndex((f) => f.id === shownFileId);
   const currentEntry = currentIndex >= 0 ? files[currentIndex] : null;
 
   useEffect(() => {
-    if (!currentFileId) {
+    if (!shownFileId) {
       setMetadata(null);
       return;
     }
     let mounted = true;
-    getFileMetadata(currentFileId)
+    getFileMetadata(shownFileId)
       .then((response) => mounted && setMetadata(response.data))
       .catch(() => mounted && setMetadata(null));
     return () => {
       mounted = false;
     };
-  }, [currentFileId]);
+  }, [shownFileId]);
 
   const goPrev = () => currentIndex > 0 && onNavigate(files[currentIndex - 1].id);
   const goNext = () => currentIndex >= 0 && currentIndex < files.length - 1 && onNavigate(files[currentIndex + 1].id);
@@ -57,7 +60,7 @@ export default function PreviewModal({ files, currentFileId, onNavigate, onClose
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentFileId, currentIndex, files]);
 
-  if (!currentFileId || !currentEntry) return null;
+  if (!currentEntry) return null;
 
   const isImage = currentEntry.mime_type?.startsWith('image/') ?? false;
 
@@ -86,7 +89,7 @@ export default function PreviewModal({ files, currentFileId, onNavigate, onClose
       <Dialog.Portal>
         <Dialog.Content
           aria-describedby={undefined}
-          className="fixed inset-0 z-[100] flex flex-col bg-black/90 focus:outline-none"
+          className="dialog-overlay fixed inset-0 z-[100] flex flex-col bg-black/90 focus:outline-none"
           onTouchStart={(event) => { touchStartX.current = event.touches[0].clientX; }}
           onTouchEnd={(event) => {
             const delta = event.changedTouches[0].clientX - touchStartX.current;

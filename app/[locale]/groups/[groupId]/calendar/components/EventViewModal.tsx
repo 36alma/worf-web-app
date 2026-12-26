@@ -6,6 +6,7 @@ import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import Modal from '@/components/ui/Modal';
 import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/Tabs';
+import {useLingering} from '@/hooks/useLingering';
 import {useEventResponses} from '../hooks/useEventResponses';
 import type {CalendarCopy, EventResponsePermissions, GroupCalendarEventItem, SupportedLocale} from '../types';
 import EventDetailsTab from './EventDetailsTab';
@@ -41,7 +42,7 @@ export default function EventViewModal({
   locale,
   groupId,
   copy,
-  event,
+  event: currentEvent,
   canManageEvents,
   permissions = NO_RIGHTS,
   isDeleting,
@@ -49,6 +50,8 @@ export default function EventViewModal({
   onEdit,
   onDelete
 }: EventViewModalProps) {
+  // The parent clears the event to close the window, but the content is still needed while it fades out.
+  const event = useLingering(currentEvent);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [tab, setTab] = useState('details');
 

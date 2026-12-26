@@ -1,6 +1,6 @@
 'use client';
 
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {useCallback} from 'react';
 import {archiveInboxItems, actionInboxItem, deleteInboxItems, listInbox, markInboxRead} from '@/lib/api/notifications';
 import type {
   InboxActionKind,
@@ -9,25 +9,26 @@ import type {
   InboxItem,
   NotificationCategory
 } from '@/lib/types/notifications';
+import {useCursorList, type CursorPageParams} from './useCursorList';
 
 export interface UseInboxListOptions {
   enabled?: boolean;
   filter: InboxFilter;
   category?: NotificationCategory | null;
   pageSize?: number;
-  /** Refetch (from the first page) whenever this changes. */
-  refreshKey?: number;
 }
 
 export interface UseInboxListResult {
   /** `null` until the current filter has answered once. */
   items: InboxItem[] | null;
+  /** How many pages were asked for so far. */
+  pages: number;
   hasMore: boolean;
-  loading: boolean;
   loadingMore: boolean;
   failed: boolean;
   loadMore: () => Promise<void>;
-  retry: () => void;
+  reload: () => Promise<void>;
+  /** Like the next two, resolves when the list shows the change. */
   markRead: (ids: string[], read: boolean) => Promise<void>;
   toggleArchive: (ids: string[], archived: boolean) => Promise<void>;
   remove: (ids: string[]) => Promise<void>;
@@ -35,106 +36,45 @@ export interface UseInboxListResult {
   performAction: (notificationId: string, action: InboxActionKind) => Promise<InboxActionResponse | null>;
 }
 
-interface Loaded {
-  key: string;
-  items: InboxItem[];
-  next: string | null;
-}
-
 const statusOf = (error: unknown) =>
   (error as {response?: {status?: number}} | undefined)?.response?.status ?? 0;
 
 /**
  * The Inbox list (`POST /v1/notification/inbox/list`), newest first, paged by opaque cursor. Changing the filter or
- * category starts over. `markRead`/`toggleArchive`/`remove` refetch the first page afterwards (like
- * `usePendingWitnessMinutes`) — simpler and safer than hand-rolled optimistic branching for a filter-dependent list.
- * `performAction` is the one exception: the server's answer is immediate and exact, so it patches the item in place.
+ * category starts over. `markRead`/`toggleArchive`/`remove` reload what is shown afterwards — simpler and safer than
+ * hand-rolled optimistic branching for a filter-dependent list. `performAction` is the one exception: the server's
+ * answer is immediate and exact, so it patches the item in place.
  */
-export function useInboxList({
-  enabled = true,
-  filter,
-  category = null,
-  pageSize = 20,
-  refreshKey = 0
-}: UseInboxListOptions): UseInboxListResult {
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [retryKey, setRetryKey] = useState(0);
-  const generation = useRef(0);
-
-  const requestKey = `${filter}|${category ?? ''}`;
-
-  useEffect(() => {
-    if (!enabled) return;
-    const mine = ++generation.current;
-    setLoading(true);
-    setLoadingMore(false);
-    listInbox({filter, category, load_number: pageSize})
-      .then(({data}) => {
-        if (mine !== generation.current) return;
-        setLoaded({key: requestKey, items: Array.isArray(data.items) ? data.items : [], next: data.next_before ?? null});
-        setFailed(false);
-      })
-      .catch(() => {
-        if (mine !== generation.current) return;
-        setFailed(true);
-      })
-      .finally(() => {
-        if (mine === generation.current) setLoading(false);
-      });
-    return () => {
-      generation.current += 1;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, requestKey, pageSize, refreshKey, retryKey]);
-
-  const current = loaded && loaded.key === requestKey ? loaded : null;
-
-  const loadMore = useCallback(async () => {
-    if (!current?.next || loadingMore) return;
-    const mine = generation.current;
-    const {key, next} = current;
-    setLoadingMore(true);
-    try {
-      const {data} = await listInbox({filter, category, before: next, load_number: pageSize});
-      if (mine !== generation.current) return;
-      const more = Array.isArray(data.items) ? data.items : [];
-      setLoaded((prev) => (prev && prev.key === key ? {...prev, items: [...prev.items, ...more], next: data.next_before ?? null} : prev));
-    } finally {
-      if (mine === generation.current) setLoadingMore(false);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current, loadingMore, pageSize, requestKey]);
-
-  const retry = useCallback(() => setRetryKey((k) => k + 1), []);
+export function useInboxList({enabled = true, filter, category = null, pageSize = 20}: UseInboxListOptions): UseInboxListResult {
+  const fetchPage = useCallback((page: CursorPageParams) => listInbox({filter, category, ...page}), [filter, category]);
+  const {items, pages, hasMore, loadingMore, error, loadMore, reload, updateItems} = useCursorList<InboxItem>({
+    enabled,
+    fetchPage,
+    scope: `${filter}|${category ?? ''}`,
+    pageSize
+  });
 
   const markRead = useCallback(async (ids: string[], read: boolean) => {
     if (ids.length === 0) return;
     await markInboxRead({notification_ids: ids, read});
-    retry();
-  }, [retry]);
+    await reload();
+  }, [reload]);
 
   const toggleArchive = useCallback(async (ids: string[], archived: boolean) => {
     if (ids.length === 0) return;
     await archiveInboxItems({notification_ids: ids, archived});
-    retry();
-  }, [retry]);
+    await reload();
+  }, [reload]);
 
   const remove = useCallback(async (ids: string[]) => {
     if (ids.length === 0) return;
     await deleteInboxItems({notification_ids: ids});
-    retry();
-  }, [retry]);
+    await reload();
+  }, [reload]);
 
   const patchItem = useCallback((notificationId: string, patch: Partial<InboxItem>) => {
-    setLoaded((prev) =>
-      prev
-        ? {...prev, items: prev.items.map((item) => (item.notification_id === notificationId ? {...item, ...patch} : item))}
-        : prev
-    );
-  }, []);
+    updateItems((current) => current.map((item) => (item.notification_id === notificationId ? {...item, ...patch} : item)));
+  }, [updateItems]);
 
   const performAction = useCallback(
     async (notificationId: string, action: InboxActionKind): Promise<InboxActionResponse | null> => {
@@ -152,7 +92,7 @@ export function useInboxList({
       } catch (error) {
         const status = statusOf(error);
         if (status === 404) {
-          setLoaded((prev) => (prev ? {...prev, items: prev.items.filter((item) => item.notification_id !== notificationId)} : prev));
+          updateItems((current) => current.filter((item) => item.notification_id !== notificationId));
         } else if (status === 403) {
           patchItem(notificationId, {action: {kind: 'EVENT_INVITATION', status: 'FORBIDDEN', available: [], result: null}});
         } else if (status === 409) {
@@ -169,17 +109,17 @@ export function useInboxList({
         throw error;
       }
     },
-    [patchItem]
+    [patchItem, updateItems]
   );
 
   return {
-    items: current?.items ?? null,
-    hasMore: !!current?.next,
-    loading,
+    items,
+    pages,
+    hasMore,
     loadingMore,
-    failed,
+    failed: error !== null,
     loadMore,
-    retry,
+    reload,
     markRead,
     toggleArchive,
     remove,

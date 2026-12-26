@@ -19,6 +19,7 @@ export interface CalendarCandidate {
 }
 
 export interface ParticipantCalendarImportModalProps {
+  open: boolean;
   groupId: string;
   minutesId: string;
   calendarEventId: string;
@@ -27,6 +28,7 @@ export interface ParticipantCalendarImportModalProps {
 }
 
 export default function ParticipantCalendarImportModal({
+  open,
   groupId,
   minutesId,
   calendarEventId,
@@ -96,7 +98,7 @@ export default function ParticipantCalendarImportModal({
   };
 
   return (
-    <Modal open title={t('participants.import_from_event')} onClose={onClose}>
+    <Modal open={open} title={t('participants.import_from_event')} onClose={onClose}>
       <div className="space-y-3">
         {loading && <Skeleton className="h-40 w-full" />}
 

@@ -10,9 +10,11 @@ import {useCalendarData} from '@/app/[locale]/groups/[groupId]/calendar/hooks/us
 import type {SupportedLocale} from '@/app/[locale]/groups/[groupId]/calendar/types';
 import Card from '@/components/ui/Card';
 import EmptyState from '@/components/ui/EmptyState';
+import ListMotion from '@/components/ui/ListMotion';
 import Skeleton from '@/components/ui/Skeleton';
 import Badge from '@/components/ui/Badge';
 import {useGroupContext} from '@/hooks/useGroupContext';
+import {useLingering} from '@/hooks/useLingering';
 import {UPCOMING_WINDOW_DAYS, useUpcomingEvents} from '@/hooks/useUpcomingEvents';
 import {useAuthStore} from '@/lib/store/authStore';
 import type {UpcomingEvent} from '@/lib/types/dashboard';
@@ -20,6 +22,7 @@ import {cn} from '@/lib/utils/cn';
 import {formatEventTime, getDateLocale} from '@/lib/utils/calendarHelpers';
 import {describeDay} from '@/lib/utils/dashboardDates';
 import {isOngoing, toEventRecordItem, toOccurrenceItem, upcomingEventKey} from '@/lib/utils/dashboardEvents';
+import {stableKeys} from '@/lib/utils/stableKeys';
 import {DASHBOARD_EVENTS_ANCHOR} from './DashboardKpis';
 import {useDashboard} from './DashboardProvider';
 
@@ -46,14 +49,13 @@ export default function UpcomingEventsCard() {
   // Mutations only: the calendars and events are not needed to view, edit or delete a known event.
   const calendarData = useCalendarData({groupId: selected?.group_id ?? '', locale: calendarLocale, enabled: false, copy});
 
-  const occurrenceItem = selected ? toOccurrenceItem(selected) : null;
-  const recordItem = selected ? toEventRecordItem(selected) : null;
+  // The windows stay until their closing animation is over, though closing clears the selection.
+  const shown = useLingering(selected);
+  const occurrenceItem = useMemo(() => (shown ? toOccurrenceItem(shown) : null), [shown]);
+  const recordItem = useMemo(() => (shown ? toEventRecordItem(shown) : null), [shown]);
   const selectedKey = selected ? upcomingEventKey(selected) : null;
 
-  const close = () => {
-    setSelected(null);
-    setPhase('view');
-  };
+  const close = () => setSelected(null);
   const changed = () => {
     close();
     refresh('events', 'summary');
@@ -75,9 +77,10 @@ export default function UpcomingEventsCard() {
   };
 
   const showSkeleton = events === null && !failed;
+  const motionIds = stableKeys(events ?? [], upcomingEventKey);
 
   return (
-    <Card id={DASHBOARD_EVENTS_ANCHOR} className="scroll-mt-4 p-5">
+    <Card id={DASHBOARD_EVENTS_ANCHOR} data-snow-catch className="scroll-mt-4 p-4 sm:p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-section text-fg">
           <CalendarDays size={16} strokeWidth={1.75} />
@@ -108,19 +111,25 @@ export default function UpcomingEventsCard() {
         >
           {rateLimited ? t('rate_limited') : t('error')}
         </EmptyState>
-      ) : events.length === 0 ? (
-        <EmptyState icon={<CalendarCheck size={20} strokeWidth={1.75} className="text-fg-muted" />}>
-          {t('empty', {days: UPCOMING_WINDOW_DAYS})}
-        </EmptyState>
       ) : (
         <>
-          <ul className={cn('space-y-1 transition-opacity', loading && 'opacity-70')}>
-            {events.map((event) => {
+          <ListMotion
+            as="ul"
+            ids={motionIds}
+            aria-busy={loading}
+            className="space-y-1"
+            whenEmpty={
+              <EmptyState icon={<CalendarCheck size={20} strokeWidth={1.75} className="text-fg-muted" />}>
+                {t('empty', {days: UPCOMING_WINDOW_DAYS})}
+              </EmptyState>
+            }
+          >
+            {events.map((event, index) => {
               const key = upcomingEventKey(event);
               const start = new Date(event.occurrence_start_at);
               const opening = selectedKey === key && groupContext.loading;
               return (
-                <li key={key}>
+                <li key={motionIds[index]} data-motion-id={motionIds[index]} className="rounded-md">
                   <button
                     type="button"
                     onClick={() => {
@@ -139,27 +148,27 @@ export default function UpcomingEventsCard() {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-2">
-                        <span className="truncate text-[13px] font-medium text-fg">{event.name}</span>
+                        <span className="break-words text-[13px] font-medium text-fg max-sm:line-clamp-2 sm:truncate">{event.name}</span>
                         {isOngoing(event, now) && <Badge variant="success">{t('ongoing')}</Badge>}
                         {event.rrule && <Repeat size={12} strokeWidth={1.75} aria-label={t('recurring')} className="shrink-0 text-fg-muted" />}
                       </span>
-                      <span className="block truncate text-caption text-fg-muted">{whenLabel(event)}</span>
+                      <span className="break-words text-caption text-fg-muted max-sm:line-clamp-3 sm:block sm:truncate">{whenLabel(event)}</span>
                     </span>
                   </button>
                 </li>
               );
             })}
-          </ul>
+          </ListMotion>
           {total > events.length && <p className="mt-2 text-caption text-fg-muted">{t('more', {count: total - events.length})}</p>}
         </>
       )}
 
       {/* The write permission is per group and unknown until that group's own request answers, so the view waits for it. */}
-      {occurrenceItem && phase === 'view' && (
+      {shown && occurrenceItem && (
         <EventViewModal
-          open={!groupContext.loading}
+          open={selected !== null && phase === 'view' && !groupContext.loading}
           locale={calendarLocale}
-          groupId={selected!.group_id}
+          groupId={shown.group_id}
           copy={copy}
           event={occurrenceItem}
           canManageEvents={groupContext.hasPermission('group.calendar.event.write')}
@@ -179,9 +188,9 @@ export default function UpcomingEventsCard() {
         />
       )}
 
-      {recordItem && phase === 'edit' && (
+      {recordItem && (
         <EventFormModal
-          open
+          open={selected !== null && phase === 'edit'}
           mode="edit"
           copy={copy}
           locale={calendarLocale}

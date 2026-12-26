@@ -16,9 +16,9 @@ export default function InboxFilterTabs({value, onChange}: InboxFilterTabsProps)
 
   return (
     <Tabs value={value} onValueChange={(next) => onChange(next as InboxFilter)}>
-      <TabsList className="w-full justify-between">
+      <TabsList className="w-full max-sm:gap-0.5">
         {FILTERS.map((filter) => (
-          <TabsTrigger key={filter} value={filter} className="flex-1">
+          <TabsTrigger key={filter} value={filter} className="flex-1 max-sm:flex-auto max-sm:px-1 max-sm:text-[13px]">
             {t(`filter_${filter}`)}
           </TabsTrigger>
         ))}

@@ -1,13 +1,16 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import toast from 'react-hot-toast';
 import type { AxiosError } from 'axios';
 import Button from '@/components/ui/Button';
 import DataTable from '@/components/ui/DataTable';
+import ListMotion from '@/components/ui/ListMotion';
 import Modal from '@/components/ui/Modal';
 import Skeleton from '@/components/ui/Skeleton';
+import { useBusyKeys } from '@/hooks/useBusyKeys';
+import { useReloadable } from '@/hooks/useReloadable';
 import {
   denyCimdClient,
   listOAuthClients,
@@ -17,6 +20,10 @@ import {
 } from '@/lib/api/oauth-admin';
 
 const LIMIT = 50;
+
+const NO_ROWS: OAuthClientAdminEntry[] = [];
+
+const clientKey = (row: OAuthClientAdminEntry) => row.client_id;
 
 const getApiErrorMessage = (error: unknown): string | null => {
   const axiosError = error as AxiosError<{ detail?: Array<{ msg?: string }> | string; message?: string }>;
@@ -46,56 +53,43 @@ const formatDate = (value: string | null) => {
 export default function AdminOAuthClientsManager() {
   const t = useTranslations('admin');
 
-  const [rows, setRows] = useState<OAuthClientAdminEntry[]>([]);
-  const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
   const [includeRevoked, setIncludeRevoked] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [revokeTarget, setRevokeTarget] = useState<OAuthClientAdminEntry | null>(null);
-  const [revoking, setRevoking] = useState(false);
+  const { busyKeys, runBusy } = useBusyKeys();
+  const revoking = revokeTarget !== null && busyKeys.has(clientKey(revokeTarget));
 
   const [cimdUrl, setCimdUrl] = useState('');
   const [cimdBusy, setCimdBusy] = useState<'deny' | 'undeny' | null>(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
-      const response = await listOAuthClients(offset, LIMIT, includeRevoked);
-      setRows(response.items ?? []);
-      setTotal(response.total ?? 0);
-    } catch {
+      return await listOAuthClients(offset, LIMIT, includeRevoked);
+    } catch (error) {
       toast.error(t('oauth.load_error'));
-    } finally {
-      setLoading(false);
+      throw error;
     }
   }, [offset, includeRevoked, t]);
+  const scope = `${offset}|${includeRevoked}`;
+  const { data, isLoading, isInitialLoading, reload } = useReloadable(load, scope);
+  const rows = data?.items ?? NO_ROWS;
+  const total = data?.total ?? 0;
 
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  const onRevoke = async () => {
-    if (!revokeTarget) return;
-
-    try {
-      setRevoking(true);
-      await revokeOAuthClient(revokeTarget.client_id);
-      toast.success(t('oauth.revoke_success'));
-      setRevokeTarget(null);
-      await load();
-    } catch (error) {
-      const axiosError = error as AxiosError;
-      const message = getApiErrorMessage(error);
-      toast.error(message ? `${t('oauth.revoke_error')} (${message})` : t('oauth.revoke_error'));
-
-      if (axiosError?.response?.status === 404) {
-        setRevokeTarget(null);
-        await load();
+  const onRevoke = () =>
+    revokeTarget &&
+    runBusy([clientKey(revokeTarget)], async () => {
+      try {
+        await revokeOAuthClient(revokeTarget.client_id);
+        toast.success(t('oauth.revoke_success'));
+      } catch (error) {
+        const message = getApiErrorMessage(error);
+        toast.error(message ? `${t('oauth.revoke_error')} (${message})` : t('oauth.revoke_error'));
+        // Anything but "no such client" may work on a second try, so the window stays open.
+        if ((error as AxiosError)?.response?.status !== 404) return;
       }
-    } finally {
-      setRevoking(false);
-    }
-  };
+      setRevokeTarget(null);
+      await reload();
+    });
 
   const onCimdDeny = async () => {
     if (!cimdUrl.trim()) return;
@@ -209,7 +203,7 @@ export default function AdminOAuthClientsManager() {
           </label>
         </div>
 
-        {loading ? (
+        {isInitialLoading ? (
           <div className="space-y-2">
             <Skeleton className="h-10 w-full" />
             <Skeleton className="h-10 w-full" />
@@ -218,10 +212,17 @@ export default function AdminOAuthClientsManager() {
         ) : (
           <>
             <div className="hidden lg:block">
-              <DataTable columns={columns} rows={rows} />
+              <DataTable
+                columns={columns}
+                rows={rows}
+                rowKey={clientKey}
+                scope={scope}
+                isRowBusy={(row) => busyKeys.has(clientKey(row))}
+                isReloading={isLoading}
+              />
             </div>
 
-            <div className="lg:hidden space-y-3">
+            <ListMotion ids={rows.map(clientKey)} scope={scope} aria-busy={isLoading} className="lg:hidden space-y-3">
               {rows.length === 0 ? (
                 <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center">
                   <p className="text-sm text-[var(--text-tertiary)]">{t('oauth.no_clients')}</p>
@@ -230,6 +231,8 @@ export default function AdminOAuthClientsManager() {
                 rows.map((row) => (
                   <div
                     key={row.client_id}
+                    data-motion-id={row.client_id}
+                    data-busy={busyKeys.has(row.client_id) || undefined}
                     className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4"
                   >
                     <div className="flex items-start justify-between gap-3">
@@ -265,7 +268,7 @@ export default function AdminOAuthClientsManager() {
                   </div>
                 ))
               )}
-            </div>
+            </ListMotion>
 
             <div className="flex items-center justify-between text-sm text-[var(--text-secondary)]">
               <span>{t('oauth.total', { total })}</span>
@@ -341,7 +344,7 @@ export default function AdminOAuthClientsManager() {
               <Button className="p-2" variant="ghost" onClick={() => setRevokeTarget(null)}>
                 {t('cancel')}
               </Button>
-              <Button className="p-2 bg-danger hover:opacity-90 text-white" onClick={onRevoke} disabled={revoking}>
+              <Button className="p-2 bg-danger hover:opacity-90 text-white" onClick={() => void onRevoke()} disabled={revoking}>
                 {revoking ? t('oauth.revoking') : t('oauth.revoke')}
               </Button>
             </div>

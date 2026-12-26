@@ -6,7 +6,9 @@ import { getUserGroups, getGroupMembers } from '@/lib/api/groups';
 import { canGrantShareFlags, type ShareFlagSet } from '@/lib/permissions/filesGuard';
 import type { ShareTargetUser } from '@/lib/api/files';
 import Button from '@/components/ui/Button';
-import { Switch } from '@/components/ui/Switch';
+import ListMotion from '@/components/ui/ListMotion';
+import { useBusyKeys } from '@/hooks/useBusyKeys';
+import { stableKeys } from '@/lib/utils/stableKeys';
 
 export interface ShareUserEntry {
   user_id: string;
@@ -30,8 +32,8 @@ export interface ShareUserTabProps {
   /** File share targets (server-computed users + grantable maximum). When set, replaces the group → member pickers. */
   targets?: ShareTargetUser[];
   isSharing: boolean;
-  revokingUserId: string | null;
-  onShare: (targetUserId: string, flags: ShareFlagSet) => Promise<void>;
+  /** Resolves to whether it was shared. */
+  onShare: (targetUserId: string, flags: ShareFlagSet) => Promise<boolean>;
   onRevoke: (targetUserId: string) => Promise<void>;
 }
 
@@ -56,8 +58,10 @@ function readMembers(payload: unknown): SelectableMember[] {
     .filter((v): v is SelectableMember => v !== null);
 }
 
-export default function ShareUserTab({ shares, isLoading, myFlags, showCanUpload, targets, isSharing, revokingUserId, onShare, onRevoke }: ShareUserTabProps) {
+export default function ShareUserTab({ shares, isLoading, myFlags, showCanUpload, targets, isSharing, onShare, onRevoke }: ShareUserTabProps) {
   const t = useTranslations('files');
+  const { busyKeys, runBusy } = useBusyKeys();
+  const keys = stableKeys(shares, (share) => share.user_name);
   const [groups, setGroups] = useState<SelectableGroup[]>([]);
   const [selectedGroupId, setSelectedGroupId] = useState('');
   const [members, setMembers] = useState<SelectableMember[]>([]);
@@ -144,7 +148,11 @@ export default function ShareUserTab({ shares, isLoading, myFlags, showCanUpload
         variant="primary"
         loading={isSharing}
         disabled={!selectedUserId}
-        onClick={() => void onShare(selectedUserId, flags).then(() => { setSelectedUserId(''); setFlags({ can_view: true, can_download: true }); })}
+        onClick={() => void onShare(selectedUserId, flags).then((shared) => {
+          if (!shared) return;
+          setSelectedUserId('');
+          setFlags({ can_view: true, can_download: true });
+        })}
       >
         {t('share.shareButton')}
       </Button>
@@ -153,19 +161,22 @@ export default function ShareUserTab({ shares, isLoading, myFlags, showCanUpload
         <p className="mb-2 text-xs font-medium uppercase tracking-wider text-[var(--text-tertiary)]">{t('share.sharedWith')}</p>
         {isLoading ? (
           <div className="h-6 w-full animate-pulse rounded-lg bg-[var(--bg-elevated)]" />
-        ) : shares.length === 0 ? (
-          <p className="text-sm text-[var(--text-tertiary)]">{t('share.noShares')}</p>
         ) : (
-          <ul className="space-y-2">
-            {shares.map((share) => (
-              <li key={share.user_id} className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] px-3 py-2 text-sm">
+          <ListMotion
+            as="ul"
+            ids={keys}
+            className="space-y-2"
+            whenEmpty={<p className="motion-fade-in text-sm text-[var(--text-tertiary)]">{t('share.noShares')}</p>}
+          >
+            {shares.map((share, index) => (
+              <li key={keys[index]} data-motion-id={keys[index]} data-busy={busyKeys.has(keys[index]) || undefined} className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] px-3 py-2 text-sm">
                 <span className="font-medium text-[var(--text-primary)]">{share.user_name}</span>
-                <Button type="button" variant="ghost" size="sm" loading={revokingUserId === share.user_id} onClick={() => void onRevoke(share.user_id)}>
+                <Button type="button" variant="ghost" size="sm" loading={busyKeys.has(keys[index])} onClick={() => void runBusy([keys[index]], () => onRevoke(share.user_id))}>
                   {t('share.revokeButton')}
                 </Button>
               </li>
             ))}
-          </ul>
+          </ListMotion>
         )}
       </div>
     </div>

@@ -1,29 +1,25 @@
 'use client';
 
-import {FormEvent, useCallback, useEffect, useMemo, useState} from 'react';
+import {useCallback, useMemo, useState} from 'react';
 import {useRouter} from 'next/navigation';
 import toast from 'react-hot-toast';
 import {useLocale, useTranslations} from 'next-intl';
-import {createGroup, deleteGroup, getAllGroups, modifyGroupBase} from '@/lib/api/groups';
+import {deleteGroup, getAllGroups} from '@/lib/api/groups';
+import GroupFormModal from '@/components/groups/GroupFormModal';
 import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import DataTable from '@/components/ui/DataTable';
-import Modal from '@/components/ui/Modal';
+import ListMotion from '@/components/ui/ListMotion';
 import Skeleton from '@/components/ui/Skeleton';
-import FieldError from '@/components/ui/FieldError';
-import {useFieldValidation} from '@/hooks/useFieldValidation';
-import {requiredText, optionalText} from '@/lib/validation';
+import {useBusyKeys} from '@/hooks/useBusyKeys';
+import {useReloadable} from '@/hooks/useReloadable';
+import {notifyGroupsChanged} from '@/hooks/useUserGroups';
+import {stableKeys} from '@/lib/utils/stableKeys';
 
 type RawObject = Record<string, unknown>;
 
 interface GroupRow {
   id: string;
-  name: string;
-  description: string;
-}
-
-interface GroupFormState {
-  id?: string;
   name: string;
   description: string;
 }
@@ -76,41 +72,31 @@ const toGroupRows = (payload: unknown): GroupRow[] => {
     .filter((row): row is GroupRow => Boolean(row));
 };
 
-const defaultForm: GroupFormState = {
-  name: '',
-  description: ''
-};
+const NO_ROWS: GroupRow[] = [];
+
+const groupKey = (row: GroupRow) => row.name;
 
 export default function AdminGroupsManager() {
   const t = useTranslations('admin');
-  const [rows, setRows] = useState<GroupRow[]>([]);
-  const [loading, setLoading] = useState(true);
   const [openForm, setOpenForm] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [form, setForm] = useState<GroupFormState>(defaultForm);
+  const {busyKeys, runBusy} = useBusyKeys();
+  /** The group in the form; `null` for a new one. */
+  const [editing, setEditing] = useState<GroupRow | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<GroupRow | null>(null);
   const router = useRouter();
   const locale = useLocale();
 
-  const schemas = useMemo(() => ({name: requiredText(150), description: optionalText(1000)}), []);
-  const {errors, validateField, validateAll, resetErrors} = useFieldValidation(schemas);
-
   const load = useCallback(async () => {
-    setLoading(true);
     try {
-      const response = await getAllGroups();
-      setRows(toGroupRows(response.data));
-    } catch {
+      return toGroupRows((await getAllGroups()).data);
+    } catch (error) {
       toast.error(t('load_error'));
-    } finally {
-      setLoading(false);
+      throw error;
     }
   }, [t]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const {data, isInitialLoading, reload} = useReloadable(load, 'groups');
+  const rows = data ?? NO_ROWS;
+  const keys = stableKeys(rows, groupKey);
 
   const columns = useMemo(
     () => [
@@ -125,7 +111,7 @@ export default function AdminGroupsManager() {
               className="p-2"
               variant="ghost"
               onClick={() => {
-                setForm({id: row.id, name: row.name, description: row.description});
+                setEditing(row);
                 setOpenForm(true);
               }}
             >
@@ -155,59 +141,20 @@ export default function AdminGroupsManager() {
     [t, router, locale]
   );
 
-  const onSubmit = async (event: FormEvent) => {
-    event.preventDefault();
-
-    if (!validateAll({name: form.name, description: form.description})) {
-      return;
-    }
-
-    try {
-      setSaving(true);
-      if (form.id) {
-        await modifyGroupBase({
-          group_id: form.id,
-          name: form.name,
-          description: form.description || undefined
-        });
-      } else {
-        await createGroup({
-          name: form.name,
-          description: form.description || undefined
-        });
+  const onDelete = () =>
+    deleteTarget &&
+    runBusy([groupKey(deleteTarget)], async () => {
+      try {
+        await deleteGroup(deleteTarget.id);
+        toast.success(t('delete_success'));
+        notifyGroupsChanged();
+        await reload();
+      } catch {
+        toast.error(t('delete_error'));
       }
+    });
 
-      toast.success(t('save_success'));
-      setOpenForm(false);
-      setForm(defaultForm);
-      resetErrors();
-      await load();
-    } catch {
-      toast.error(t('save_error'));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const onDelete = async () => {
-    if (!deleteTarget) {
-      return;
-    }
-
-    try {
-      setDeleting(true);
-      await deleteGroup(deleteTarget.id);
-      toast.success(t('delete_success'));
-      setDeleteTarget(null);
-      await load();
-    } catch {
-      toast.error(t('delete_error'));
-    } finally {
-      setDeleting(false);
-    }
-  };
-
-  if (loading) {
+  if (isInitialLoading) {
     return (
       <div className="space-y-3">
         <div className="hidden lg:block space-y-2">
@@ -230,7 +177,7 @@ export default function AdminGroupsManager() {
         <Button
           className="p-2"
           onClick={() => {
-            setForm(defaultForm);
+            setEditing(null);
             setOpenForm(true);
           }}
         >
@@ -240,19 +187,21 @@ export default function AdminGroupsManager() {
 
       {/* ── Desktop: DataTable ── */}
       <div className="hidden lg:block">
-        <DataTable columns={columns} rows={rows} />
+        <DataTable columns={columns} rows={rows} rowKey={groupKey} isRowBusy={(row) => busyKeys.has(groupKey(row))} />
       </div>
 
       {/* ── Mobile/Tablet: Card list ── */}
-      <div className="lg:hidden space-y-3">
+      <ListMotion ids={keys} className="lg:hidden space-y-3">
         {rows.length === 0 ? (
           <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center">
             <p className="text-sm text-[var(--text-tertiary)]">—</p>
           </div>
         ) : (
-          rows.map((row) => (
+          rows.map((row, index) => (
             <div
-              key={row.id}
+              key={keys[index]}
+              data-motion-id={keys[index]}
+              data-busy={busyKeys.has(groupKey(row)) || undefined}
               className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 transition-colors hover:border-[var(--border-hover)]"
             >
               {/* Header: icon + group name */}
@@ -276,7 +225,7 @@ export default function AdminGroupsManager() {
                   type="button"
                   className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-elevated)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-active)]"
                   onClick={() => {
-                    setForm({id: row.id, name: row.name, description: row.description});
+                    setEditing(row);
                     setOpenForm(true);
                   }}
                 >
@@ -307,56 +256,17 @@ export default function AdminGroupsManager() {
             </div>
           ))
         )}
-      </div>
+      </ListMotion>
 
-      <Modal
-        open={openForm}
-        title={form.id ? t('edit_group_title') : t('create_group_title')}
-        onClose={() => setOpenForm(false)}
-      >
-        <form className="space-y-3" onSubmit={onSubmit}>
-          <div>
-            <label className="mb-1 block text-sm text-fg-secondary">{t('columns.group_name')}</label>
-            <input
-              className="w-full rounded-md border border-[var(--border)] bg-[#0f0f18] px-3 py-2"
-              value={form.name}
-              onChange={(event) => setForm((prev) => ({...prev, name: event.target.value}))}
-              onBlur={(event) => validateField('name', event.target.value)}
-              required
-            />
-            <FieldError messages={errors.name} />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm text-fg-secondary">{t('columns.description')}</label>
-            <textarea
-              className="w-full rounded-md border border-[var(--border)] bg-[#0f0f18] px-3 py-2"
-              value={form.description}
-              onChange={(event) => setForm((prev) => ({...prev, description: event.target.value}))}
-              onBlur={(event) => validateField('description', event.target.value)}
-              rows={3}
-            />
-            <FieldError messages={errors.description} />
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button className="p-2" variant="ghost" type="button" onClick={() => setOpenForm(false)}>
-              {t('cancel')}
-            </Button>
-            <Button className="p-2" type="submit" disabled={saving}>
-              {saving ? t('saving') : t('save')}
-            </Button>
-          </div>
-        </form>
-      </Modal>
+      <GroupFormModal open={openForm} group={editing} onClose={() => setOpenForm(false)} onSaved={() => void reload()} />
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title={t('delete_group_title')}
         message={t('delete_group_confirm')}
         onCancel={() => setDeleteTarget(null)}
-        onConfirm={onDelete}
+        onConfirm={() => void onDelete()}
       />
-
-      {deleting && <div className="hidden" aria-hidden="true" />}
     </div>
   );
 }

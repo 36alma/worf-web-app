@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import toast from 'react-hot-toast';
@@ -8,12 +8,13 @@ import { Star } from 'lucide-react';
 import { listFiles, starFile, unstarFile, requestDownload, buildDownloadUrl, type FileListItem } from '@/lib/api/files';
 import { listFolder, starFolder, unstarFolder, type FolderListEntry } from '@/lib/api/folders';
 import { translateFileApiError } from '@/lib/i18n/files';
+import { useBusyKeys } from '@/hooks/useBusyKeys';
 import EmptyState from '@/components/ui/EmptyState';
 import FileTable from '@/components/files/FileTable';
 import FileDetailSheet from '@/components/files/FileDetailSheet';
 import PreviewModal from '@/components/files/PreviewModal';
 import { type ActionMenuItem } from '@/components/files/EntryActionsMenu';
-import { toFileEntries, toFolderEntries, type FsEntry } from '@/components/files/entryTypes';
+import { entryKey, toFileEntries, toFolderEntries, type FsEntry } from '@/components/files/entryTypes';
 
 const PAGE_SIZE = 100;
 // Safety cap on how many folders we'll recurse into while walking the
@@ -68,23 +69,28 @@ export default function GroupStarredView({ groupId }: GroupStarredViewProps) {
 
   const [files, setFiles] = useState<FileListItem[]>([]);
   const [folders, setFolders] = useState<FolderListEntry[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [selectedFileId, setSelectedFileId] = useState<string | null>(null);
   const [previewFileId, setPreviewFileId] = useState<string | null>(null);
 
+  const { busyKeys, runBusy } = useBusyKeys();
+  const newestLoad = useRef(0);
+
   const load = async () => {
-    setIsLoading(true);
+    // Walking the folder tree takes many requests, so a second load can finish before the first one.
+    const current = ++newestLoad.current;
     try {
       const [starredFiles, starredFolders] = await Promise.all([
         collectStarredFiles(groupId),
         collectStarredFolders(groupId),
       ]);
+      if (current !== newestLoad.current) return;
       setFiles(starredFiles);
       setFolders(starredFolders);
     } catch (error) {
       toast.error(translateFileApiError(t, error, 'errors.default'));
     } finally {
-      setIsLoading(false);
+      if (current === newestLoad.current) setIsInitialLoading(false);
     }
   };
 
@@ -96,15 +102,16 @@ export default function GroupStarredView({ groupId }: GroupStarredViewProps) {
   const entries = useMemo<FsEntry[]>(() => [...toFolderEntries(folders), ...toFileEntries(files)], [folders, files]);
   const fileEntries = useMemo(() => toFileEntries(files), [files]);
 
-  const handleToggleStar = async (entry: FsEntry) => {
-    try {
-      if (entry.kind === 'file') await unstarFile(entry.id);
-      else await unstarFolder(entry.id);
-      void load();
-    } catch (error) {
-      toast.error(translateFileApiError(t, error, 'errors.default'));
-    }
-  };
+  const handleToggleStar = (entry: FsEntry) =>
+    runBusy([entryKey(entry)], async () => {
+      try {
+        if (entry.kind === 'file') await unstarFile(entry.id);
+        else await unstarFolder(entry.id);
+        await load();
+      } catch (error) {
+        toast.error(translateFileApiError(t, error, 'errors.default'));
+      }
+    });
 
   const buildActionItems = (entry: FsEntry): ActionMenuItem[] => [
     ...(entry.kind === 'file'
@@ -129,23 +136,16 @@ export default function GroupStarredView({ groupId }: GroupStarredViewProps) {
     },
   ];
 
-  if (!isLoading && entries.length === 0) {
-    return (
-      <section className="space-y-4">
-        <h1 className="text-lg font-semibold text-[var(--text-primary)]">{t('starred.groupTitle')}</h1>
-        <EmptyState icon={<Star size={24} strokeWidth={1.5} />}>{t('starred.groupEmptyText')}</EmptyState>
-      </section>
-    );
-  }
-
   return (
     <section className="space-y-4">
       <h1 className="text-lg font-semibold text-[var(--text-primary)]">{t('starred.groupTitle')}</h1>
-      {isLoading ? (
+      {isInitialLoading ? (
         <div className="h-10 w-full animate-pulse rounded-lg bg-[var(--bg-elevated)]" />
       ) : (
         <FileTable
           entries={entries}
+          busyKeys={busyKeys}
+          whenEmpty={<EmptyState icon={<Star size={24} strokeWidth={1.5} />}>{t('starred.groupEmptyText')}</EmptyState>}
           selectedIds={new Set()}
           onToggleSelect={() => undefined}
           onOpenFile={setSelectedFileId}

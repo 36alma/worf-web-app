@@ -7,7 +7,10 @@ import { getGroupRoles } from '@/lib/api/groups';
 import { hasPermissionRequirement } from '@/lib/permissions/access';
 import { usePermissionStore } from '@/lib/store/permissionStore';
 import Button from '@/components/ui/Button';
+import EmptyState from '@/components/ui/EmptyState';
 import Modal from '@/components/ui/Modal';
+import Skeleton from '@/components/ui/Skeleton';
+import { cn } from '@/lib/utils/cn';
 
 interface Role {
   group_role_id?: string;
@@ -23,7 +26,46 @@ interface GroupRolePickerModalProps {
   groupId: string;
   onClose: () => void;
   onSelect: (roleId: string | null) => Promise<void>;
-  currentRoleId?: string;
+  /** Whose role is being set. */
+  memberName?: string;
+  /** Its name and not its id: the ids are encrypted again for every response, so they never match. */
+  currentRoleName?: string | null;
+}
+
+interface RoleOptionProps {
+  name: string;
+  description?: string;
+  selected: boolean;
+  onSelect: () => void;
+  className?: string;
+}
+
+/** One choice: a box of its own, in the accent colour when it is the selected one. */
+function RoleOption({ name, description, selected, onSelect, className }: RoleOptionProps) {
+  return (
+    <label
+      className={cn(
+        'flex cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/50',
+        selected ? 'border-accent bg-accent-subtle' : 'border-border-strong bg-surface-1 hover:bg-surface-active',
+        className
+      )}
+    >
+      <input type="radio" name="role" className="sr-only" checked={selected} onChange={onSelect} />
+      <span
+        aria-hidden
+        className={cn(
+          'flex size-[18px] shrink-0 items-center justify-center rounded-full border-2',
+          selected ? 'border-accent' : 'border-fg-muted'
+        )}
+      >
+        {selected && <span className="size-2 rounded-full bg-accent" />}
+      </span>
+      <span className="min-w-0 break-words">
+        <span className="block text-sm font-medium text-fg">{name}</span>
+        {description && <span className="mt-0.5 block text-xs text-fg-secondary">{description}</span>}
+      </span>
+    </label>
+  );
 }
 
 export default function GroupRolePickerModal({
@@ -31,12 +73,15 @@ export default function GroupRolePickerModal({
   groupId,
   onClose,
   onSelect,
-  currentRoleId
+  memberName,
+  currentRoleName
 }: GroupRolePickerModalProps) {
   const t = useTranslations('admin');
+  const tr = useTranslations('group_detail.roles');
   const { systemPermissions, isSystemPermissionsLoaded } = usePermissionStore();
   const [roles, setRoles] = useState<Role[]>([]);
   const [loading, setLoading] = useState(false);
+  const [currentRoleId, setCurrentRoleId] = useState<string | null>(null);
   const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -79,8 +124,10 @@ export default function GroupRolePickerModal({
               }))
           : [];
         
+        const roleId = roleList.find((role) => role.group_role_name === currentRoleName)?.group_role_id ?? null;
         setRoles(roleList);
-        setSelectedRoleId(currentRoleId ?? (roleList[0]?.group_role_id ?? null));
+        setCurrentRoleId(roleId);
+        setSelectedRoleId(roleId);
       } catch (error) {
         toast.error(t('load_error'));
         setRoles([]);
@@ -90,13 +137,17 @@ export default function GroupRolePickerModal({
     };
 
     loadRoles();
-  }, [open, groupId, currentRoleId, t, canManageRoles]);
+  }, [open, groupId, currentRoleName, t, canManageRoles]);
 
   if (!canManageRoles) {
     return null;
   }
 
   const handleSelect = async () => {
+    if (selectedRoleId === currentRoleId) {
+      onClose();
+      return;
+    }
     try {
       setSaving(true);
       await onSelect(selectedRoleId);
@@ -109,63 +160,52 @@ export default function GroupRolePickerModal({
   };
 
   return (
-    <Modal open={open} title={t('set_role_title')} onClose={onClose}>
-      <div className="space-y-4">
-        {loading ? (
-          <div className="py-8 text-center text-[var(--text-secondary)]">Loading roles...</div>
-        ) : roles.length === 0 ? (
-          <div className="py-8 text-center text-[var(--text-secondary)]">No roles available</div>
-        ) : (
-          <div className="space-y-2">
-            <label className="flex cursor-pointer items-start gap-3 rounded p-2 hover:bg-[var(--bg-hover)]">
-              <input
-                type="radio"
-                name="role"
-                value=""
-                checked={selectedRoleId === null}
-                onChange={() => setSelectedRoleId(null)}
-                className="mt-1"
-              />
-              <div className="flex-1">
-                <div className="font-medium text-[var(--text-primary)]">{t('none')}</div>
-              </div>
-            </label>
-            {roles.map((role) => {
-              const roleId = role.group_role_id ?? role.id ?? '';
-              return (
-                <label key={roleId} className="flex cursor-pointer items-start gap-3 rounded p-2 hover:bg-[var(--bg-hover)]">
-                  <input
-                    type="radio"
-                    name="role"
-                    value={roleId}
-                    checked={selectedRoleId === roleId}
-                    onChange={() => setSelectedRoleId(roleId)}
-                    className="mt-1"
-                  />
-                  <div className="flex-1">
-                    <div className="font-medium text-[var(--text-primary)]">
-                      {role.group_role_name ?? role.name ?? roleId} 
-                    </div>
-                    {(role.group_role_description ?? role.description) && (
-                      <div className="text-xs text-[var(--text-secondary)]">
-                        {role.group_role_description ?? role.description}
-                      </div>
-                    )}
-                  </div>
-                </label>
-              );
-            })}
-          </div>
-        )}
-        <div className="flex justify-end gap-2 border-t border-[var(--border-subtle)] pt-4">
-          <Button className="p-2" variant="ghost" type="button" onClick={onClose}>
+    <Modal
+      open={open}
+      title={t('set_role_title')}
+      onClose={onClose}
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" type="button" onClick={onClose}>
             {t('cancel')}
           </Button>
-          <Button className="p-2" type="button" disabled={saving} onClick={handleSelect}>
+          <Button variant="primary" type="button" disabled={saving || loading || roles.length === 0} onClick={handleSelect}>
             {saving ? t('saving') : t('set_role')}
           </Button>
         </div>
-      </div>
+      }
+    >
+      {loading ? (
+        <div className="space-y-2.5">
+          <Skeleton className="h-12 w-full" />
+          <Skeleton className="h-12 w-full" />
+          <Skeleton className="h-12 w-full" />
+        </div>
+      ) : roles.length === 0 ? (
+        <EmptyState>{tr('empty')}</EmptyState>
+      ) : (
+        <fieldset className="min-w-0 space-y-2.5">
+          {memberName && <legend className="mb-3 break-words text-sm font-medium text-fg">{memberName}</legend>}
+          <RoleOption
+            name={t('no_role')}
+            selected={selectedRoleId === null}
+            onSelect={() => setSelectedRoleId(null)}
+            className="border-dashed"
+          />
+          {roles.map((role) => {
+            const roleId = role.group_role_id ?? '';
+            return (
+              <RoleOption
+                key={roleId}
+                name={role.group_role_name ?? roleId}
+                description={role.group_role_description}
+                selected={selectedRoleId === roleId}
+                onSelect={() => setSelectedRoleId(roleId)}
+              />
+            );
+          })}
+        </fieldset>
+      )}
     </Modal>
   );
 }

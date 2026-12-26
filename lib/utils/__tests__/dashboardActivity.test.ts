@@ -11,8 +11,19 @@ describe('activityTypes', () => {
 });
 
 describe('activityKey', () => {
-  it('is the timestamp plus position, so rows sharing a timestamp stay distinct', () => {
-    expect(activityKey({occurred_at: '2026-09-20T09:12:00Z'}, 0)).not.toBe(activityKey({occurred_at: '2026-09-20T09:12:00Z'}, 1));
+  const event = {
+    occurred_at: '2026-09-20T09:12:00Z',
+    type: 'task.created',
+    entity: {type: 'task' as const, id: 'a1', title: 'Terem foglalása', key: 'TASK-1'}
+  };
+
+  it('stays the same though the id is encrypted afresh', () => {
+    expect(activityKey({...event, entity: {...event.entity, id: 'b2'}})).toBe(activityKey(event));
+  });
+
+  it('tells events of the same moment apart', () => {
+    expect(activityKey({...event, type: 'task.status_changed'})).not.toBe(activityKey(event));
+    expect(activityKey({...event, entity: {...event.entity, title: 'Meghívók'}})).not.toBe(activityKey(event));
   });
 });
 

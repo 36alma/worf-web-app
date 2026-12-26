@@ -1,10 +1,12 @@
-import type {PostLinkType, PostReactionEmoji} from '@/lib/api/posts';
+import type {PostLinkType, PostReactionEmoji, PostWriteStatus} from '@/lib/api/posts';
 
 type RawObject = Record<string, unknown>;
 
-export type PostStatus = 'draft' | 'pending_review' | 'scheduled' | 'published' | 'archived';
+export type PostStatus = PostWriteStatus | 'pending_review';
 
-export const POST_STATUSES: PostStatus[] = ['published', 'draft', 'pending_review', 'scheduled', 'archived'];
+/** The statuses `panel` can filter by. It answers 422 to `pending_review`: those posts are listed by `review/pending`. */
+export const POST_FILTER_STATUSES: PostWriteStatus[] = ['published', 'draft', 'scheduled', 'archived'];
+const POST_STATUSES: PostStatus[] = [...POST_FILTER_STATUSES, 'pending_review'];
 
 export interface PostTag {
   id: string;

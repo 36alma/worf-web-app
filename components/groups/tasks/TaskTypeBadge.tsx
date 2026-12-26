@@ -51,7 +51,7 @@ export default function TaskTypeBadge({
       </div>
       {issue_key && (
         <span
-          className={clsx('font-medium text-fg', currSize.text)}
+          className={clsx('whitespace-nowrap font-medium text-fg', currSize.text)}
           title={task_type ? translateTaskType(t, task_type.toUpperCase()) : undefined}
         >
           {issue_key}

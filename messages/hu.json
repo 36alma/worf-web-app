@@ -80,6 +80,12 @@
   },
   "dashboard": {
     "title": "Vezérlőpult",
+    "snow": {
+      "label": "Havazás",
+      "turn_on": "Havazás bekapcsolása",
+      "turn_off": "Havazás kikapcsolása",
+      "hint": "Húzd végig az egeret a lehullott havon, és hógolyó lesz belőle. Három egymásra tett golyóból hóember lesz, de ha egy golyó túl nagyra nő, szétesik."
+    },
     "welcome": "Üdv a WORF adminban",
     "active_groups": "Aktív csoportok",
     "open_tasks": "Nyitott feladatok",
@@ -193,7 +199,10 @@
   },
   "groups": {
     "title": "Csoportok",
-    "placeholder": "Itt jelenik meg a csoportlista, role manager és permission mátrix.",
+    "empty": "Még nem vagy tagja egy csoportnak sem.",
+    "load_error": "A csoportok betöltése nem sikerült.",
+    "retry": "Újra",
+    "member_count": "{count} tag",
     "team_selector_label": "Csapat választó",
     "team_selector_placeholder": "Válassz csapatot",
     "team_selector_empty": "Nem tagja egy csoportnak sem.",
@@ -356,6 +365,7 @@
       "add": "Fájl csatolása",
       "label": "Címke",
       "remove_confirm": "Eltávolítod ezt a mellékletet?",
+      "remove": "Eltávolítás",
       "export_pdf": "PDF exportálása",
       "exported": "A PDF exportálva és csatolva lett.",
       "download": "Letöltés",
@@ -1854,6 +1864,7 @@
       "loading": "Hozzászólások betöltése…",
       "empty": "Még nincs hozzászólás.",
       "loadMore": "Továbbiak betöltése",
+      "added": "Hozzászólás elküldve",
       "loadError": "Nem sikerült betölteni a hozzászólásokat",
       "saveError": "Nem sikerült menteni a hozzászólást",
       "deleteError": "Nem sikerült törölni a hozzászólást",
@@ -1927,7 +1938,6 @@
     },
     "action_accept": "Elfogad",
     "action_decline": "Elutasít",
-    "action_busy": "Feldolgozás...",
     "action_accepted": "Elfogadva",
     "action_declined": "Elutasítva",
     "mark_read": "Olvasottnak jelöl",
@@ -2050,7 +2060,7 @@
     "delete": "Törlés",
     "yes": "Igen",
     "no": "Nem",
-    "none": "Nincs",
+    "no_role": "Nincs szerepköre",
     "filter": {
       "noRole": "Nincs szerep"
     },
@@ -2070,10 +2080,13 @@
     "add_tab": "Hozzáadás",
     "group_members_current": "Jelenlegi tagok",
     "no_members": "Ebben a csoportban még nincs tag.",
+    "no_members_hint": "Vegyél fel tagokat, hogy együtt dolgozhassatok.",
     "add_member": "Tag hozzáadása",
     "remove_member": "Kirúgás",
     "select_user": "Válassz felhasználót",
     "no_available_users": "Nincs hozzáadható felhasználó.",
+    "no_available_users_hint": "Már minden felhasználó tagja ennek a csoportnak.",
+    "members_count": "{count} tag",
     "members_page": "{page}. oldal",
     "members_total": "Összes: {total}",
     "members_prev": "Előző",
@@ -2089,6 +2102,9 @@
     "set_role_error": "A szerepkör hozzárendelése sikertelen.",
     "roles_readonly_hint": "A rendszer role-ok ezen a képernyőn csak olvashatók.",
     "edit_user_title": "Felhasználó szerkesztése",
+    "user_details": "Adatok",
+    "user_details_title": "Felhasználó adatai",
+    "close": "Bezárás",
     "delete_user_title": "Felhasználó törlése",
     "delete_user_confirm": "Biztosan törölni szeretnéd a(z) {name} felhasználót? Ez a művelet nem vonható vissza.",
     "deleting": "Törlés...",
@@ -2347,6 +2363,11 @@
     }
   },
   "group_detail": {
+    "header": {
+      "created": "Létrehozva: {date}",
+      "created_unknown": "ismeretlen",
+      "members": "<n>{count}</n> tag"
+    },
     "general": {
       "tab_title": "Általános",
       "title": "Alapadatok",
@@ -2383,6 +2404,8 @@
       "add_button": "Tag Hozzáadása",
       "table_user": "Felhasználó",
       "table_role": "Szerepkör",
+      "unknown_name": "Ismeretlen",
+      "no_email": "Nincs e-mail-cím",
       "loading": "Tagok betöltése...",
       "empty": "Nincsenek tagok a csoportban",
       "empty_hint": "Vegyél fel új tagokat a fenti gombbal.",

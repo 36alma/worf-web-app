@@ -11,6 +11,7 @@ import {
   type ComponentType,
   type ReactNode
 } from 'react';
+import {useLingering} from '@/hooks/useLingering';
 import type {CommandName} from '@/lib/api/palette';
 import type {ChipRef, PickerItem} from './entities';
 import {useEditorContext} from './editorContext';
@@ -67,6 +68,7 @@ export interface EntityModalProviderProps {
 export function EntityModalProvider({groupId, minutesId, children}: EntityModalProviderProps) {
   const ctx = useEditorContext(groupId, minutesId);
   const [active, setActive] = useState<ActiveRequest | null>(null);
+  const shown = useLingering(active);
   const pending = useRef<((chips: ChipRef[]) => void) | null>(null);
   const counter = useRef(0);
 
@@ -108,12 +110,12 @@ export function EntityModalProvider({groupId, minutesId, children}: EntityModalP
     [run]
   );
 
-  const Host = active ? HOSTS[active.type] : null;
+  const Host = shown ? HOSTS[shown.type] : null;
 
   return (
     <EntityModalsContext.Provider value={api}>
       {children}
-      {active && Host && <Host key={active.key} ctx={ctx} request={active.request} onDone={finish} />}
+      {shown && Host && <Host key={shown.key} open={active !== null} ctx={ctx} request={shown.request} onDone={finish} />}
     </EntityModalsContext.Provider>
   );
 }

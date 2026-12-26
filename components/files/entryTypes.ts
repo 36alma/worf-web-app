@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { FileListItem } from '@/lib/api/files';
 import type { FolderListEntry } from '@/lib/api/folders';
 import type { ActionMenuItem } from './EntryActionsMenu';
@@ -19,8 +20,23 @@ export function getEntryDateIso(entry: FsEntry): string | null {
   return entry.kind === 'file' ? entry.uploaded_at : entry.created_at;
 }
 
+/** Tells an entry apart from the others in every response. Its `id` cannot: it is encrypted afresh each time. */
+export function entryKey(entry: FsEntry): string {
+  const size = entry.kind === 'file' ? entry.size_bytes : '';
+  return `${entry.kind}|${getEntryDateIso(entry) || entry.id}|${size}`;
+}
+
 export interface EntryListProps {
   entries: FsEntry[];
+  /** What decides which entries are listed: filters, search, how much is loaded (see `ListMotion`). */
+  scope?: string;
+  /** The entries an action is running on, by `entryKey`. */
+  busyKeys?: ReadonlySet<string>;
+  /** Whether these entries are about to be replaced, e.g. by the results of another filter. */
+  isReloading?: boolean;
+  /** Shown in place of the whole list when it is empty. */
+  whenEmpty?: ReactNode;
+  /** While there are any, the list shows a checkbox on each entry. */
   selectedIds: Set<string>;
   onToggleSelect: (entry: FsEntry) => void;
   onOpenFile: (fileId: string) => void;
@@ -29,11 +45,9 @@ export interface EntryListProps {
   /** Builds the action list for an entry — consumed by the kebab menu, the right-click context menu, and the mobile long-press sheet alike. */
   getActionItems: (entry: FsEntry) => ActionMenuItem[];
   /**
-   * Whether to render the selection checkbox at all. Defaults to `true`
-   * (preserves existing behavior for FilesFeed, the primary browsing
-   * surface). Callers with no selection state of their own (StarredView,
-   * SharedWithMeView) pass `false` so the row doesn't show a checkbox that
-   * silently does nothing when clicked.
+   * Whether entries can be selected (see `useEntrySelection`). Defaults to `true`, for FilesFeed. Callers with no
+   * selection of their own (StarredView, SharedWithMeView) pass `false`: there, holding a row on a phone opens its
+   * actions instead of selecting it.
    */
   selectable?: boolean;
   /**

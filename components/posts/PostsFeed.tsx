@@ -48,7 +48,8 @@ import {
   getPostUnreadCount,
   modifyGlobalPostCategory,
   modifyGroupPostCategory,
-  pinPost
+  pinPost,
+  type PostWriteStatus
 } from '@/lib/api/posts';
 import {
   hasPostPermission,
@@ -57,9 +58,8 @@ import {
   normalizePostList,
   normalizeTagList,
   numberField,
-  POST_STATUSES,
+  POST_FILTER_STATUSES,
   type PostModel,
-  type PostStatus,
   type PostTag
 } from '@/lib/posts/model';
 import PostReviewQueue from '@/components/posts/PostReviewQueue';
@@ -78,7 +78,12 @@ import { useAuthStore } from '@/lib/store/authStore';
 import { getFormattedExcerpt } from '@/lib/utils/postUtils';
 import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import ListMotion from '@/components/ui/ListMotion';
 import Modal from '@/components/ui/Modal';
+import Skeleton from '@/components/ui/Skeleton';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/Tabs';
+import { useBusyKeys } from '@/hooks/useBusyKeys';
+import { useReloadable } from '@/hooks/useReloadable';
 
 type RawObject = Record<string, unknown>;
 
@@ -94,6 +99,8 @@ interface PostCategory {
 }
 
 type FeedView = 'feed' | 'review' | 'trash';
+
+const NO_POSTS: PostModel[] = [];
 
 const readData = (payload: unknown): unknown => {
   if (!payload || typeof payload !== 'object') {
@@ -258,8 +265,6 @@ export default function PostsFeed({ mode, groupId = '' }: PostsFeedProps) {
 
   const [groups, setGroups] = useState<GroupItem[]>([]);
   const [selectedFilterGroupId, setSelectedFilterGroupId] = useState('');
-  const [posts, setPosts] = useState<PostModel[]>([]);
-  const [loading, setLoading] = useState(true);
 
   const [categories, setCategories] = useState<PostCategory[]>([]);
   const [categoriesLoading, setCategoriesLoading] = useState(false);
@@ -273,12 +278,12 @@ export default function PostsFeed({ mode, groupId = '' }: PostsFeedProps) {
   const [deletingCategoryId, setDeletingCategoryId] = useState('');
   const [deletingPostId, setDeletingPostId] = useState('');
   const [view, setView] = useState<FeedView>('feed');
-  const [statusFilter, setStatusFilter] = useState<PostStatus | ''>('');
+  const [statusFilter, setStatusFilter] = useState<PostWriteStatus | ''>('');
   const [tagFilterId, setTagFilterId] = useState('');
   const [tags, setTags] = useState<PostTag[]>([]);
   const [tagModalOpen, setTagModalOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [pinBusyId, setPinBusyId] = useState('');
+  const { busyKeys, runBusy } = useBusyKeys();
 
   const activeGroupId = mode === 'group' ? groupId : selectedFilterGroupId;
   const isGroupScope = Boolean(activeGroupId);
@@ -413,7 +418,6 @@ export default function PostsFeed({ mode, groupId = '' }: PostsFeedProps) {
   const canReview = canPostPermission('review');
   const canManageTags = canPostPermission('tagManage');
   const canSeeTrash = canPostPermission('restore') || canPostPermission('purge');
-  const pinnedCount = useMemo(() => posts.filter((post) => post.isPinned).length, [posts]);
 
   useEffect(() => {
     if ((view === 'review' && !canReview) || (view === 'trash' && !canSeeTrash)) {
@@ -447,8 +451,7 @@ export default function PostsFeed({ mode, groupId = '' }: PostsFeedProps) {
     }
   }, [scopeGroup]);
 
-  const loadPosts = useCallback(async () => {
-    setLoading(true);
+  const fetchPosts = useCallback(async () => {
     try {
       if (isGroupScope && activeGroupId) {
         await ensureGroupPermissions(activeGroupId);
@@ -459,15 +462,18 @@ export default function PostsFeed({ mode, groupId = '' }: PostsFeedProps) {
         status: statusFilter || undefined,
         tag_id: tagFilterId || undefined
       });
-      setPosts(normalizePostList(response.data));
       void loadUnread();
-    } catch {
-      setPosts([]);
+      return normalizePostList(response.data);
+    } catch (error) {
       toast.error(t('toasts.loadPostsError'));
-    } finally {
-      setLoading(false);
+      throw error;
     }
   }, [activeGroupId, ensureGroupPermissions, isGroupScope, loadUnread, scopeGroup, statusFilter, t, tagFilterId]);
+
+  const postsScope = `${scopeGroup ?? ''}|${statusFilter}|${tagFilterId}`;
+  const { data: loadedPosts, isLoading, isInitialLoading, reload: loadPosts } = useReloadable(fetchPosts, postsScope);
+  const posts = loadedPosts ?? NO_POSTS;
+  const pinnedCount = useMemo(() => posts.filter((post) => post.isPinned).length, [posts]);
 
   useEffect(() => {
     void loadTags();
@@ -499,10 +505,6 @@ export default function PostsFeed({ mode, groupId = '' }: PostsFeedProps) {
       setCategoriesLoading(false);
     }
   }, [activeGroupId, canReadCategories, isGroupScope, t]);
-
-  useEffect(() => {
-    void loadPosts();
-  }, [loadPosts]);
 
   useEffect(() => {
     void loadCategories();
@@ -697,15 +699,15 @@ export default function PostsFeed({ mode, groupId = '' }: PostsFeedProps) {
       return;
     }
 
-    try {
-      await deletePost(scopeGroup, deletingPostId);
-
-      setDeletingPostId('');
-      await loadPosts();
-      toast.success(t('toasts.postTrashed'));
-    } catch {
-      toast.error(t('toasts.postDeleteError'));
-    }
+    await runBusy([postToDelete.uuid], async () => {
+      try {
+        await deletePost(scopeGroup, postToDelete.id);
+        toast.success(t('toasts.postTrashed'));
+        await loadPosts();
+      } catch {
+        toast.error(t('toasts.postDeleteError'));
+      }
+    });
   };
 
   const canManageCategories = canCreateCategory || canModifyCategory || canDeleteCategory;
@@ -726,7 +728,7 @@ export default function PostsFeed({ mode, groupId = '' }: PostsFeedProps) {
     return selectedGroup?.name ?? t('filters.globalFeed');
   }, [groups, activeGroupId, t]);
 
-  const statusOptions = useMemo(() => POST_STATUSES.map((status) => ({ id: status, name: t(`status.${status}`) })), [t]);
+  const statusOptions = useMemo(() => POST_FILTER_STATUSES.map((status) => ({ id: status, name: t(`status.${status}`) })), [t]);
 
   const selectedTagName = useMemo(() => {
     const tag = tags.find((item) => item.id === tagFilterId);
@@ -794,17 +796,16 @@ export default function PostsFeed({ mode, groupId = '' }: PostsFeedProps) {
       return;
     }
 
-    setPinBusyId(post.uuid);
-    try {
-      await pinPost(scopeGroup, post.id, next);
-      toast.success(next ? t('toasts.pinned') : t('toasts.unpinned'));
-      await loadPosts();
-    } catch (error) {
-      const status = httpStatus(error);
-      toast.error(status === 400 || status === 422 ? t('toasts.pinLimit') : t('toasts.pinError'));
-    } finally {
-      setPinBusyId('');
-    }
+    await runBusy([post.uuid], async () => {
+      try {
+        await pinPost(scopeGroup, post.id, next);
+        toast.success(next ? t('toasts.pinned') : t('toasts.unpinned'));
+        await loadPosts();
+      } catch (error) {
+        const status = httpStatus(error);
+        toast.error(status === 400 || status === 422 ? t('toasts.pinLimit') : t('toasts.pinError'));
+      }
+    });
   };
 
   // ── group.post.read gate (Silent Policy) ─────────────────────────
@@ -822,7 +823,7 @@ export default function PostsFeed({ mode, groupId = '' }: PostsFeedProps) {
     <Tooltip.Provider delayDuration={100}>
       <section className="posts-page">
         <div className="page-header posts-header">
-          <div className="page-title-section">
+          <div className="page-title-section justify-between gap-x-4 gap-y-3">
             <h1 className="page-title posts-page-title inline-flex items-center gap-2 flex-wrap">
               <FileText size={20} className="page-title-icon" />
               <span>{mode === 'group' ? t('groupTitle') : t('title')}</span>
@@ -832,169 +833,167 @@ export default function PostsFeed({ mode, groupId = '' }: PostsFeedProps) {
                 </span>
               )}
             </h1>
-            <span className="page-count-badge">{t('stats.postCount', { count: filteredPosts.length })}</span>
-            {unreadCount > 0 && (
-              <span className="page-count-badge inline-flex items-center gap-1 text-[var(--accent)]">
-                <CircleDot size={11} />
-                {t('stats.unread', { count: unreadCount })}
-              </span>
-            )}
+            <div className="flex items-center gap-2 sm:mt-3">
+              <span className="page-count-badge">{t('stats.postCount', { count: filteredPosts.length })}</span>
+              {unreadCount > 0 && (
+                <span className="page-count-badge inline-flex items-center gap-1 text-[var(--accent)]">
+                  <CircleDot size={11} />
+                  {t('stats.unread', { count: unreadCount })}
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="posts-actions">
-            <div className="page-filters-scroll">
-              <div className="page-filters">
-                {mode === 'global' && (
-                  <div className="filter-group">
-                    <Select.Root value={selectedFilterGroupId || 'global'} onValueChange={(value) => setSelectedFilterGroupId(value === 'global' ? '' : value)}>
-                      <Select.Trigger className="filter-select filter-chip" aria-label={t('filters.groupFilter')}>
-                        <Layers size={14} className="filter-icon" />
-                        <Select.Value>{selectedGroupName}</Select.Value>
-                        <Select.Icon>
-                          <ChevronDown size={14} />
-                        </Select.Icon>
-                      </Select.Trigger>
-                      <Select.Portal>
-                        <Select.Content className="posts-select-content" position="popper" sideOffset={4}>
-                          <Select.Viewport className="select-viewport">
-                            <Select.Item value="global" className="posts-select-item">
-                              <Select.ItemIndicator className="select-indicator">
-                                <Check size={14} />
-                              </Select.ItemIndicator>
-                              <Select.ItemText>{t('filters.globalFeed')}</Select.ItemText>
-                            </Select.Item>
-                            {groups.map((group) => (
-                              <Select.Item key={group.id} value={group.id} className="posts-select-item">
-                                <Select.ItemIndicator className="select-indicator">
-                                  <Check size={14} />
-                                </Select.ItemIndicator>
-                                <Select.ItemText>{group.name}</Select.ItemText>
-                              </Select.Item>
-                            ))}
-                          </Select.Viewport>
-                        </Select.Content>
-                      </Select.Portal>
-                    </Select.Root>
-                  </div>
-                )}
-
-                {canReadCategories && (
-                  <div className="filter-group">
-                    <Select.Root value={selectedCategoryFilterId} onValueChange={setSelectedCategoryFilterId}>
-                      <Select.Trigger className="filter-select filter-chip" aria-label={t('filters.category')} disabled={categoriesLoading}>
-                        <Tag size={14} className="filter-icon" />
-                        <Select.Value>{selectedCategoryName}</Select.Value>
-                        <Select.Icon>
-                          <ChevronDown size={14} />
-                        </Select.Icon>
-                      </Select.Trigger>
-                      <Select.Portal>
-                        <Select.Content className="posts-select-content" position="popper" sideOffset={4}>
-                          <Select.Viewport className="select-viewport">
-                            <Select.Item value="all" className="posts-select-item">
-                              <Select.ItemIndicator className="select-indicator">
-                                <Check size={14} />
-                              </Select.ItemIndicator>
-                              <Select.ItemText>{t('filters.allCategories')}</Select.ItemText>
-                            </Select.Item>
-                            {categories.map((category) => (
-                              <Select.Item key={category.id} value={category.id} className="posts-select-item">
-                                <Select.ItemIndicator className="select-indicator">
-                                  <Check size={14} />
-                                </Select.ItemIndicator>
-                                <Select.ItemText>{category.name}</Select.ItemText>
-                              </Select.Item>
-                            ))}
-                          </Select.Viewport>
-                        </Select.Content>
-                      </Select.Portal>
-                    </Select.Root>
-                  </div>
-                )}
-
-                {canReadCategories && canManageCategories && (
-                  <button className="btn-secondary filter-chip" type="button" onClick={() => setCategoryModalOpen(true)}>
-                    <Settings size={14} />
-                    <span>{t('filters.manageCategories')}</span>
-                  </button>
-                )}
-
-                {view === 'feed' && (
-                  <div className="filter-group">
-                    <Select.Root value={statusFilter || 'all'} onValueChange={(value) => setStatusFilter(value === 'all' ? '' : (value as PostStatus))}>
-                      <Select.Trigger className="filter-select filter-chip" aria-label={t('filters.status')}>
-                        <CircleDot size={14} className="filter-icon" />
-                        <Select.Value>{statusFilter ? t(`status.${statusFilter}`) : t('filters.allStatuses')}</Select.Value>
-                        <Select.Icon>
-                          <ChevronDown size={14} />
-                        </Select.Icon>
-                      </Select.Trigger>
-                      <Select.Portal>
-                        <Select.Content className="posts-select-content" position="popper" sideOffset={4}>
-                          <Select.Viewport className="select-viewport">
-                            <Select.Item value="all" className="posts-select-item">
-                              <Select.ItemIndicator className="select-indicator">
-                                <Check size={14} />
-                              </Select.ItemIndicator>
-                              <Select.ItemText>{t('filters.allStatuses')}</Select.ItemText>
-                            </Select.Item>
-                            {statusOptions.map((item) => (
-                              <Select.Item key={item.id} value={item.id} className="posts-select-item">
-                                <Select.ItemIndicator className="select-indicator">
-                                  <Check size={14} />
-                                </Select.ItemIndicator>
-                                <Select.ItemText>{item.name}</Select.ItemText>
-                              </Select.Item>
-                            ))}
-                          </Select.Viewport>
-                        </Select.Content>
-                      </Select.Portal>
-                    </Select.Root>
-                  </div>
-                )}
-
-                {view === 'feed' && tags.length > 0 && (
-                  <div className="filter-group">
-                    <Select.Root value={tagFilterId || 'all'} onValueChange={(value) => setTagFilterId(value === 'all' ? '' : value)}>
-                      <Select.Trigger className="filter-select filter-chip" aria-label={t('filters.tag')}>
-                        <Hash size={14} className="filter-icon" />
-                        <Select.Value>{selectedTagName}</Select.Value>
-                        <Select.Icon>
-                          <ChevronDown size={14} />
-                        </Select.Icon>
-                      </Select.Trigger>
-                      <Select.Portal>
-                        <Select.Content className="posts-select-content" position="popper" sideOffset={4}>
-                          <Select.Viewport className="select-viewport">
-                            <Select.Item value="all" className="posts-select-item">
-                              <Select.ItemIndicator className="select-indicator">
-                                <Check size={14} />
-                              </Select.ItemIndicator>
-                              <Select.ItemText>{t('filters.allTags')}</Select.ItemText>
-                            </Select.Item>
-                            {tags.map((item) => (
-                              <Select.Item key={item.id} value={item.id} className="posts-select-item">
-                                <Select.ItemIndicator className="select-indicator">
-                                  <Check size={14} />
-                                </Select.ItemIndicator>
-                                <Select.ItemText>{item.name}</Select.ItemText>
-                              </Select.Item>
-                            ))}
-                          </Select.Viewport>
-                        </Select.Content>
-                      </Select.Portal>
-                    </Select.Root>
-                  </div>
-                )}
-
-                {canManageTags && (
-                  <button className="btn-secondary filter-chip" type="button" onClick={() => setTagModalOpen(true)}>
-                    <Hash size={14} />
-                    <span>{t('filters.manageTags')}</span>
-                  </button>
-                )}
+            {mode === 'global' && (
+              <div className="filter-group">
+                <Select.Root value={selectedFilterGroupId || 'global'} onValueChange={(value) => setSelectedFilterGroupId(value === 'global' ? '' : value)}>
+                  <Select.Trigger className="filter-select filter-chip" aria-label={t('filters.groupFilter')}>
+                    <Layers size={14} className="filter-icon" />
+                    <Select.Value>{selectedGroupName}</Select.Value>
+                    <Select.Icon>
+                      <ChevronDown size={14} />
+                    </Select.Icon>
+                  </Select.Trigger>
+                  <Select.Portal>
+                    <Select.Content className="posts-select-content" position="popper" sideOffset={4}>
+                      <Select.Viewport className="select-viewport">
+                        <Select.Item value="global" className="posts-select-item">
+                          <Select.ItemIndicator className="select-indicator">
+                            <Check size={14} />
+                          </Select.ItemIndicator>
+                          <Select.ItemText>{t('filters.globalFeed')}</Select.ItemText>
+                        </Select.Item>
+                        {groups.map((group) => (
+                          <Select.Item key={group.id} value={group.id} className="posts-select-item">
+                            <Select.ItemIndicator className="select-indicator">
+                              <Check size={14} />
+                            </Select.ItemIndicator>
+                            <Select.ItemText>{group.name}</Select.ItemText>
+                          </Select.Item>
+                        ))}
+                      </Select.Viewport>
+                    </Select.Content>
+                  </Select.Portal>
+                </Select.Root>
               </div>
-            </div>
+            )}
+
+            {canReadCategories && (
+              <div className="filter-group">
+                <Select.Root value={selectedCategoryFilterId} onValueChange={setSelectedCategoryFilterId}>
+                  <Select.Trigger className="filter-select filter-chip" aria-label={t('filters.category')} disabled={categoriesLoading}>
+                    <Tag size={14} className="filter-icon" />
+                    <Select.Value>{selectedCategoryName}</Select.Value>
+                    <Select.Icon>
+                      <ChevronDown size={14} />
+                    </Select.Icon>
+                  </Select.Trigger>
+                  <Select.Portal>
+                    <Select.Content className="posts-select-content" position="popper" sideOffset={4}>
+                      <Select.Viewport className="select-viewport">
+                        <Select.Item value="all" className="posts-select-item">
+                          <Select.ItemIndicator className="select-indicator">
+                            <Check size={14} />
+                          </Select.ItemIndicator>
+                          <Select.ItemText>{t('filters.allCategories')}</Select.ItemText>
+                        </Select.Item>
+                        {categories.map((category) => (
+                          <Select.Item key={category.id} value={category.id} className="posts-select-item">
+                            <Select.ItemIndicator className="select-indicator">
+                              <Check size={14} />
+                            </Select.ItemIndicator>
+                            <Select.ItemText>{category.name}</Select.ItemText>
+                          </Select.Item>
+                        ))}
+                      </Select.Viewport>
+                    </Select.Content>
+                  </Select.Portal>
+                </Select.Root>
+              </div>
+            )}
+
+            {canReadCategories && canManageCategories && (
+              <button className="btn-secondary filter-chip" type="button" onClick={() => setCategoryModalOpen(true)}>
+                <Settings size={14} />
+                <span>{t('filters.manageCategories')}</span>
+              </button>
+            )}
+
+            {view === 'feed' && (
+              <div className="filter-group">
+                <Select.Root value={statusFilter || 'all'} onValueChange={(value) => setStatusFilter(value === 'all' ? '' : (value as PostWriteStatus))}>
+                  <Select.Trigger className="filter-select filter-chip" aria-label={t('filters.status')}>
+                    <CircleDot size={14} className="filter-icon" />
+                    <Select.Value>{statusFilter ? t(`status.${statusFilter}`) : t('filters.allStatuses')}</Select.Value>
+                    <Select.Icon>
+                      <ChevronDown size={14} />
+                    </Select.Icon>
+                  </Select.Trigger>
+                  <Select.Portal>
+                    <Select.Content className="posts-select-content" position="popper" sideOffset={4}>
+                      <Select.Viewport className="select-viewport">
+                        <Select.Item value="all" className="posts-select-item">
+                          <Select.ItemIndicator className="select-indicator">
+                            <Check size={14} />
+                          </Select.ItemIndicator>
+                          <Select.ItemText>{t('filters.allStatuses')}</Select.ItemText>
+                        </Select.Item>
+                        {statusOptions.map((item) => (
+                          <Select.Item key={item.id} value={item.id} className="posts-select-item">
+                            <Select.ItemIndicator className="select-indicator">
+                              <Check size={14} />
+                            </Select.ItemIndicator>
+                            <Select.ItemText>{item.name}</Select.ItemText>
+                          </Select.Item>
+                        ))}
+                      </Select.Viewport>
+                    </Select.Content>
+                  </Select.Portal>
+                </Select.Root>
+              </div>
+            )}
+
+            {view === 'feed' && tags.length > 0 && (
+              <div className="filter-group">
+                <Select.Root value={tagFilterId || 'all'} onValueChange={(value) => setTagFilterId(value === 'all' ? '' : value)}>
+                  <Select.Trigger className="filter-select filter-chip" aria-label={t('filters.tag')}>
+                    <Hash size={14} className="filter-icon" />
+                    <Select.Value>{selectedTagName}</Select.Value>
+                    <Select.Icon>
+                      <ChevronDown size={14} />
+                    </Select.Icon>
+                  </Select.Trigger>
+                  <Select.Portal>
+                    <Select.Content className="posts-select-content" position="popper" sideOffset={4}>
+                      <Select.Viewport className="select-viewport">
+                        <Select.Item value="all" className="posts-select-item">
+                          <Select.ItemIndicator className="select-indicator">
+                            <Check size={14} />
+                          </Select.ItemIndicator>
+                          <Select.ItemText>{t('filters.allTags')}</Select.ItemText>
+                        </Select.Item>
+                        {tags.map((item) => (
+                          <Select.Item key={item.id} value={item.id} className="posts-select-item">
+                            <Select.ItemIndicator className="select-indicator">
+                              <Check size={14} />
+                            </Select.ItemIndicator>
+                            <Select.ItemText>{item.name}</Select.ItemText>
+                          </Select.Item>
+                        ))}
+                      </Select.Viewport>
+                    </Select.Content>
+                  </Select.Portal>
+                </Select.Root>
+              </div>
+            )}
+
+            {canManageTags && (
+              <button className="btn-secondary filter-chip" type="button" onClick={() => setTagModalOpen(true)}>
+                <Hash size={14} />
+                <span>{t('filters.manageTags')}</span>
+              </button>
+            )}
 
             {canCreateInScope && (
               <Link href={createEditorHref} className="btn-primary btn-full-mobile">
@@ -1006,25 +1005,16 @@ export default function PostsFeed({ mode, groupId = '' }: PostsFeedProps) {
         </div>
 
         {(canReview || canSeeTrash) && (
-          <div className="mb-4 flex flex-wrap gap-1 border-b border-[var(--border-subtle)]" role="tablist">
-            {feedTabs.map(({ key, label, icon }) => (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={view === key}
-                onClick={() => setView(key)}
-                className={`-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-[13px] ${
-                  view === key
-                    ? 'border-[var(--accent)] text-[var(--text-primary)]'
-                    : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {icon}
-                {label}
-              </button>
-            ))}
-          </div>
+          <Tabs value={view} onValueChange={(next) => setView(next as FeedView)}>
+            <TabsList variant="underline" className="mb-4 flex-wrap">
+              {feedTabs.map(({ key, label, icon }) => (
+                <TabsTrigger key={key} value={key}>
+                  {icon}
+                  {label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
         )}
 
         {view === 'review' ? (
@@ -1036,10 +1026,34 @@ export default function PostsFeed({ mode, groupId = '' }: PostsFeedProps) {
             canPurge={canPostPermission('purge')}
             onRestored={() => void loadPosts()}
           />
-        ) : loading ? (
-          <div className="surface rounded-xl p-4 text-sm text-[var(--text-secondary)]">{t('loading')}</div>
+        ) : isInitialLoading ? (
+          <div className="posts-list" role="status" aria-label={t('loading')}>
+            <Skeleton className="h-44 w-full" />
+            <Skeleton className="h-44 w-full" />
+            <Skeleton className="h-44 w-full" />
+          </div>
         ) : (
-          <div className="posts-list">
+          <ListMotion
+            ids={filteredPosts.map((post) => post.uuid)}
+            scope={`${postsScope}|${selectedCategoryFilterId}`}
+            aria-busy={isLoading}
+            className="posts-list"
+            whenEmpty={
+              <div className="motion-fade-in empty-state surface">
+                <div className="empty-state-icon">
+                  <FileText size={40} />
+                </div>
+                <h3 className="empty-state-title">{t('empty.title')}</h3>
+                <p className="empty-state-text">{t('empty.description')}</p>
+                {canCreateInScope && (
+                  <Link href={createEditorHref} className="btn-primary">
+                    <Plus size={14} />
+                    <span>{t('empty.createFirst')}</span>
+                  </Link>
+                )}
+              </div>
+            }
+          >
             {filteredPosts.map((post) => {
               const categoryLabel = post.categoryName || categoriesById.get(post.categoryId)?.name || '';
               const rawTitle = post.title.trim();
@@ -1058,7 +1072,7 @@ export default function PostsFeed({ mode, groupId = '' }: PostsFeedProps) {
               };
 
               return (
-                <article key={post.uuid} className="post-card">
+                <article key={post.uuid} data-motion-id={post.uuid} data-busy={busyKeys.has(post.uuid) || undefined} className="post-card">
                   <div className="post-card-header">
                     <div className="post-card-author">
                       <Avatar.Root className="post-avatar">
@@ -1117,7 +1131,7 @@ export default function PostsFeed({ mode, groupId = '' }: PostsFeedProps) {
                             {canPin && post.status === 'published' && (
                               <DropdownMenu.Item
                                 className="posts-dropdown-item"
-                                disabled={pinBusyId === post.uuid}
+                                disabled={busyKeys.has(post.uuid)}
                                 onClick={() => void togglePin(post)}
                               >
                                 {post.isPinned ? <PinOff size={14} /> : <Pin size={14} />}
@@ -1231,23 +1245,7 @@ export default function PostsFeed({ mode, groupId = '' }: PostsFeedProps) {
               );
             })}
 
-            {filteredPosts.length === 0 && (
-              <div className="empty-state surface">
-                <div className="empty-state-icon">
-                  <FileText size={40} />
-                </div>
-                <h3 className="empty-state-title">{t('empty.title')}</h3>
-                <p className="empty-state-text">{t('empty.description')}</p>
-                {canCreateInScope && (
-                  <Link href={createEditorHref} className="btn-primary">
-                    <Plus size={14} />
-                    <span>{t('empty.createFirst')}</span>
-                  </Link>
-                )}
-              </div>
-            )}
-
-            {filteredPosts.length > 0 && filteredPosts.length < 3 && canCreateInScope && (
+            {filteredPosts.length < 3 && canCreateInScope && (
               <div className="posts-cta-card">
                 <div className="posts-cta-content">
                   <Sparkles size={18} className="posts-cta-icon" />
@@ -1259,7 +1257,7 @@ export default function PostsFeed({ mode, groupId = '' }: PostsFeedProps) {
                 </Link>
               </div>
             )}
-          </div>
+          </ListMotion>
         )}
 
         <Modal
@@ -1343,7 +1341,7 @@ export default function PostsFeed({ mode, groupId = '' }: PostsFeedProps) {
           groupId={scopeGroup}
           tags={tags}
           onClose={() => setTagModalOpen(false)}
-          onChanged={() => void loadTags()}
+          onChanged={loadTags}
         />
 
         <ConfirmDialog

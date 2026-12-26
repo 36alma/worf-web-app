@@ -185,6 +185,7 @@ function TableInsertButton({editor, i18n}: {editor: ReturnType<typeof useEditor>
   const [open, setOpen] = useState(false);
   const [hoveredRow, setHoveredRow] = useState(0);
   const [hoveredCol, setHoveredCol] = useState(0);
+  const insertedRef = useRef(false);
   const maxRows = 8;
   const maxCols = 8;
 
@@ -194,6 +195,7 @@ function TableInsertButton({editor, i18n}: {editor: ReturnType<typeof useEditor>
 
   const insertTable = (rows: number, cols: number) => {
     editor.chain().focus().insertTable({rows, cols, withHeaderRow: true}).run();
+    insertedRef.current = true;
     setOpen(false);
     setHoveredRow(0);
     setHoveredCol(0);
@@ -201,18 +203,37 @@ function TableInsertButton({editor, i18n}: {editor: ReturnType<typeof useEditor>
 
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger asChild>
-        <button
-          type="button"
-          className="toolbar-btn inline-flex h-8 w-8 items-center justify-center rounded-[6px] border border-transparent bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] data-[active=true]:border-[var(--accent-border)] data-[active=true]:bg-[var(--accent-subtle)] data-[active=true]:text-[var(--accent)]"
-          aria-label={i18n.toolbar.table}
-          data-active={editor.isActive('table')}
-        >
-          <Table2 size={16} strokeWidth={1.75} />
-        </button>
-      </Popover.Trigger>
+      <Tooltip.Root>
+        <Tooltip.Trigger asChild>
+          <Popover.Trigger asChild>
+            <button
+              type="button"
+              className="toolbar-btn inline-flex h-8 w-8 items-center justify-center rounded-[6px] border border-transparent bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] data-[active=true]:border-[var(--accent-border)] data-[active=true]:bg-[var(--accent-subtle)] data-[active=true]:text-[var(--accent)]"
+              aria-label={i18n.toolbar.table}
+              data-active={editor.isActive('table')}
+            >
+              <Table2 size={16} strokeWidth={1.75} />
+            </button>
+          </Popover.Trigger>
+        </Tooltip.Trigger>
+        <Tooltip.Portal>
+          <Tooltip.Content sideOffset={6} className="tooltip-content rounded-[6px] bg-[var(--bg-active)] px-2 py-1 text-xs font-medium text-[var(--text-primary)]">
+            {i18n.toolbar.table}
+          </Tooltip.Content>
+        </Tooltip.Portal>
+      </Tooltip.Root>
       <Popover.Portal>
-        <Popover.Content sideOffset={8} align="start" className="table-insert-popover">
+        <Popover.Content
+          sideOffset={8}
+          collisionPadding={8}
+          align="start"
+          className="table-insert-popover"
+          onCloseAutoFocus={(event) => {
+            // After an insertion the focus stays in the text. Back on the button it would show the button's tooltip.
+            if (insertedRef.current) event.preventDefault();
+            insertedRef.current = false;
+          }}
+        >
           <div className="table-insert-header">
             <span className="table-insert-title">{i18n.table.insertTable}</span>
             <span className="table-insert-size">
@@ -432,7 +453,10 @@ function TableContextMenu({
 }) {
   return (
     <ContextMenu.Root>
-      <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
+      {/* The menu is about tables. Elsewhere the browser's own menu opens, with copy and paste. */}
+      <ContextMenu.Trigger asChild disabled={!editor.isActive('table')}>
+        {children}
+      </ContextMenu.Trigger>
       <ContextMenu.Portal>
         <ContextMenu.Content className="context-menu-content">
           {editor.isActive('table') && (
@@ -502,6 +526,8 @@ export default function MarkdownEditor({value, onChange, placeholder = '', rows 
 
   const editor = useEditor({
     immediatelyRender: false,
+    // The toolbars show what is under the caret, so they have to be drawn again when only the caret moves.
+    shouldRerenderOnTransaction: true,
     extensions: [
       StarterKit.configure({
         link: false
@@ -590,7 +616,7 @@ export default function MarkdownEditor({value, onChange, placeholder = '', rows 
         <div className="editor-container overflow-hidden rounded-[12px] border border-[var(--border-default)] bg-[var(--bg-input)]">
           <div className="editor-toolbar flex flex-wrap items-center gap-1 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2">
             {toolbarGroups.map((group, groupIndex) => (
-              <div key={group} className="flex items-center gap-1">
+              <div key={group} className="toolbar-group flex items-center gap-1">
                 {toolbarItems
                   .filter((item) => item.group === group)
                   .map((item) => {
@@ -624,18 +650,7 @@ export default function MarkdownEditor({value, onChange, placeholder = '', rows 
               </div>
             ))}
             <Separator.Root orientation="vertical" className="toolbar-separator mx-2 h-5 w-px bg-[var(--border-subtle)]" />
-            <Tooltip.Root>
-              <Tooltip.Trigger asChild>
-                <div>
-                  <TableInsertButton editor={editor} i18n={i18n} />
-                </div>
-              </Tooltip.Trigger>
-              <Tooltip.Portal>
-                <Tooltip.Content sideOffset={6} className="tooltip-content rounded-[6px] bg-[var(--bg-active)] px-2 py-1 text-xs font-medium text-[var(--text-primary)]">
-                  {i18n.toolbar.table}
-                </Tooltip.Content>
-              </Tooltip.Portal>
-            </Tooltip.Root>
+            <TableInsertButton editor={editor} i18n={i18n} />
           </div>
 
           <TableFloatingToolbar editor={editor} i18n={i18n} />

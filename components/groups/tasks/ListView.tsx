@@ -1,12 +1,14 @@
 import {useTranslations} from 'next-intl';
-import {Task, Sprint} from './types';
+import {Task, Sprint, taskKey} from './types';
 import clsx from 'clsx';
 import {Calendar} from 'lucide-react';
 import TaskTypeBadge from './TaskTypeBadge';
 import TaskListCard from './TaskListCard';
 import Badge from '@/components/ui/Badge';
 import Avatar from '@/components/ui/Avatar';
+import ListMotion from '@/components/ui/ListMotion';
 import {translateTaskPriority, translateTaskStatus} from '@/lib/i18n/tasks';
+import {stableKeys} from '@/lib/utils/stableKeys';
 
 type BadgeVariant = 'neutral' | 'success' | 'warning' | 'danger' | 'info' | 'accent';
 
@@ -28,6 +30,11 @@ const STATUS_VARIANT: Record<string, BadgeVariant> = {
 
 export interface ListViewProps {
   tasks: Task[];
+  /** What decides which tasks are listed (see `ListMotion`). */
+  scope: string;
+  isReloading: boolean;
+  /** Tasks an action is running on, by `taskKey`. */
+  busyKeys: ReadonlySet<string>;
   permissions: any;
   onTaskClick: (task: Task) => void;
   selectedTaskIds: string[];
@@ -38,6 +45,9 @@ export interface ListViewProps {
 
 export default function ListView({
   tasks,
+  scope,
+  isReloading,
+  busyKeys,
   permissions,
   onTaskClick,
   selectedTaskIds,
@@ -49,21 +59,29 @@ export default function ListView({
 
   const allSelected = tasks.length > 0 && selectedTaskIds.length === tasks.length;
   const isPartiallySelected = selectedTaskIds.length > 0 && selectedTaskIds.length < tasks.length;
+  const keys = stableKeys(tasks, taskKey);
 
   return (
     <div className="mt-2 w-full">
       {/* ── Mobile card list (< lg) ── */}
-      <div className="block overflow-hidden rounded-lg border border-border bg-surface-1 lg:hidden">
+      <ListMotion
+        ids={keys}
+        scope={scope}
+        aria-busy={isReloading}
+        className="block overflow-hidden rounded-lg border border-border bg-surface-1 lg:hidden"
+      >
         {tasks.length === 0 ? (
           <div className="px-4 py-12 text-center text-sm text-fg-muted">
             {t('table.emptyText')}
           </div>
         ) : (
           <div>
-            {tasks.map((task) => (
+            {tasks.map((task, index) => (
               <TaskListCard
-                key={task.id}
+                key={keys[index]}
+                motionId={keys[index]}
                 task={task}
+                isBusy={busyKeys.has(taskKey(task))}
                 onClick={() => onTaskClick(task)}
                 isSelected={selectedTaskIds.includes(task.id)}
                 onToggleSelection={() => onToggleSelection(task.id)}
@@ -73,10 +91,15 @@ export default function ListView({
             ))}
           </div>
         )}
-      </div>
+      </ListMotion>
 
       {/* ── Desktop table (≥ lg) ── */}
-      <div className="hidden overflow-hidden rounded-lg border border-border bg-surface-1 lg:block">
+      <ListMotion
+        ids={keys}
+        scope={scope}
+        aria-busy={isReloading}
+        className="hidden overflow-hidden rounded-lg border border-border bg-surface-1 lg:block"
+      >
         <div className="overflow-x-auto">
           <table className="w-full whitespace-nowrap text-left text-sm">
             <thead className="border-b border-border bg-surface-2 text-fg-secondary">
@@ -109,7 +132,7 @@ export default function ListView({
                   </td>
                 </tr>
               ) : (
-                tasks.map(task => {
+                tasks.map((task, index) => {
                   const isSelected = selectedTaskIds.includes(task.id);
                   const isOverdue = task.due_at && new Date(task.due_at).getTime() < new Date().getTime();
                   const isDueSoon = task.due_at && !isOverdue && new Date(task.due_at).getTime() < new Date().getTime() + 2 * 24 * 60 * 60 * 1000;
@@ -119,7 +142,9 @@ export default function ListView({
 
                   return (
                     <tr
-                      key={task.id}
+                      key={keys[index]}
+                      data-motion-id={keys[index]}
+                      data-busy={busyKeys.has(taskKey(task)) || undefined}
                       onClick={() => onTaskClick(task)}
                       className={clsx(
                         'group cursor-pointer transition-colors hover:bg-surface-hover',
@@ -213,7 +238,7 @@ export default function ListView({
             </tbody>
           </table>
         </div>
-      </div>
+      </ListMotion>
     </div>
   );
 }

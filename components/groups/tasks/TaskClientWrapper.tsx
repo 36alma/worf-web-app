@@ -1,11 +1,14 @@
 'use client';
 
-import {useState, useEffect, useMemo, useCallback} from 'react';
+import {useState, useEffect, useMemo, useCallback, useRef} from 'react';
 import {useTranslations} from 'next-intl';
 import {Plus, Tags, Filter, Search, Columns3, List, Calendar as CalendarIcon, Trash2, Clock, CalendarRange, Rows3} from 'lucide-react';
 import toast from 'react-hot-toast';
+import {useBusyKeys} from '@/hooks/useBusyKeys';
+import {useLingering} from '@/hooks/useLingering';
 
 import Button from '@/components/ui/Button';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { Input } from '@/components/ui/Input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/Tabs';
 import Skeleton from '@/components/ui/Skeleton';
@@ -30,7 +33,7 @@ import TaskFormModal from './TaskFormModal';
 import CategoryManagerModal from './CategoryManagerModal';
 import SprintManagerModal from './SprintManagerModal';
 
-import {Task, GroupUser, Sprint} from './types';
+import {Task, GroupUser, Sprint, taskKey} from './types';
 import {getTask, getTaskPanel, modifyTask, deleteTask} from '@/lib/api/tasks';
 import {getSprintList} from '@/lib/api/sprints';
 import {getGroupMembers} from '@/lib/api/groups';
@@ -56,6 +59,9 @@ export default function TaskClientWrapper({groupId, permissions}: TaskClientWrap
   const [backlogRefreshKey, setBacklogRefreshKey] = useState(0);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const newestLoad = useRef(0);
+  const {busyKeys, runBusy} = useBusyKeys();
   const [groupUsers, setGroupUsers] = useState<GroupUser[]>([]);
   const [groupUsersLoading, setGroupUsersLoading] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
@@ -64,8 +70,12 @@ export default function TaskClientWrapper({groupId, permissions}: TaskClientWrap
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isCategoryManagerOpen, setIsCategoryManagerOpen] = useState(false);
   const [isSprintManagerOpen, setIsSprintManagerOpen] = useState(false);
+  const formMounted = useLingering(isFormOpen);
+  const categoryManagerMounted = useLingering(isCategoryManagerOpen);
+  const sprintManagerMounted = useLingering(isSprintManagerOpen);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([]);
+  const [isBulkDeleteOpen, setIsBulkDeleteOpen] = useState(false);
   const [sprints, setSprints] = useState<Sprint[]>([]);
   const [sprintContext, setSprintContext] = useState<string>(ALL_VALUE);
   const [filters, setFilters] = useState<FilterState>({
@@ -132,6 +142,7 @@ export default function TaskClientWrapper({groupId, permissions}: TaskClientWrap
   const fetchTasks = useCallback(async () => {
     if (!permissions.task.read) return;
 
+    const load = ++newestLoad.current;
     setLoading(true);
     try {
       const sprintFilter: {sprint_id?: string; backlog_only?: boolean} =
@@ -153,6 +164,7 @@ export default function TaskClientWrapper({groupId, permissions}: TaskClientWrap
         ...(filters.includeArchived || isClosedSprintSelected ? {include_archived: true} : {})
       });
 
+      if (load !== newestLoad.current) return;
       const data = response.data?.data || response.data || {};
       let fetchedTasks: Task[] = [];
 
@@ -167,10 +179,11 @@ export default function TaskClientWrapper({groupId, permissions}: TaskClientWrap
       }
 
       setTasks(fetchedTasks);
+      setHasLoaded(true);
     } catch (error) {
-      toast.error(translateTaskApiError(t, error, 'toasts.loadError'));
+      if (load === newestLoad.current) toast.error(translateTaskApiError(t, error, 'toasts.loadError'));
     } finally {
-      setLoading(false);
+      if (load === newestLoad.current) setLoading(false);
     }
   }, [currentPage, groupId, permissions.task.read, sprintContext, sprintsById, filters.includeArchived, t]);
 
@@ -224,18 +237,20 @@ export default function TaskClientWrapper({groupId, permissions}: TaskClientWrap
     setSelectedTaskIds(filteredTasks.map((task) => task.id));
   };
 
-  const handleBulkDelete = async () => {
-    if (!permissions.task.delete || selectedTaskIds.length === 0) return;
-    if (!window.confirm(t('confirm.bulkDelete', {count: selectedTaskIds.length}))) return;
+  const handleBulkDelete = () => {
+    const ids = selectedTaskIds;
+    if (!permissions.task.delete || ids.length === 0) return;
 
-    try {
-      await deleteTask({group_id: groupId, task_id: selectedTaskIds});
-      toast.success(t('toasts.bulkDeleteSuccess', {count: selectedTaskIds.length}));
-      setSelectedTaskIds([]);
-      fetchTasks();
-    } catch (error) {
-      toast.error(translateTaskApiError(t, error, 'toasts.deleteError'));
-    }
+    return runBusy(tasks.filter((task) => ids.includes(task.id)).map(taskKey), async () => {
+      try {
+        await deleteTask({group_id: groupId, task_id: ids});
+        toast.success(t('toasts.bulkDeleteSuccess', {count: ids.length}));
+        setSelectedTaskIds([]);
+        await fetchTasks();
+      } catch (error) {
+        toast.error(translateTaskApiError(t, error, 'toasts.deleteError'));
+      }
+    });
   };
 
   const handleModifySummary = async (taskId: string, newSummary: string) => {
@@ -295,6 +310,14 @@ export default function TaskClientWrapper({groupId, permissions}: TaskClientWrap
       fetchTasks();
     }
   };
+
+  const changeView = (view: typeof activeView) => {
+    // The backlog loads its own tasks, so what was changed there is not in this list yet.
+    if (activeView === 'backlog') void fetchTasks();
+    setActiveView(view);
+  };
+
+  const listScope = JSON.stringify([currentPage, sprintContext, filters]);
 
   const hasActiveFilters =
     filters.status.length > 0 ||
@@ -356,7 +379,7 @@ export default function TaskClientWrapper({groupId, permissions}: TaskClientWrap
 
           <div className="mx-1 h-5 w-px bg-border" />
 
-          <Tabs value={activeView} onValueChange={(value) => setActiveView(value as typeof activeView)}>
+          <Tabs value={activeView} onValueChange={(value) => changeView(value as typeof activeView)}>
             <TabsList>
               <TabsTrigger value="timeline" className="hidden lg:inline-flex">
                 <Clock size={15} /> <span className="hidden sm:inline">{t('views.timeline')}</span>
@@ -434,7 +457,7 @@ export default function TaskClientWrapper({groupId, permissions}: TaskClientWrap
             variant="danger"
             size="sm"
             startIcon={<Trash2 size={16} />}
-            onClick={handleBulkDelete}
+            onClick={() => setIsBulkDeleteOpen(true)}
           >
             {t('badges.bulkDelete')}
           </Button>
@@ -453,7 +476,7 @@ export default function TaskClientWrapper({groupId, permissions}: TaskClientWrap
             onManageSprint={() => setIsSprintManagerOpen(true)}
             refreshKey={backlogRefreshKey}
           />
-        ) : loading && tasks.length === 0 ? (
+        ) : loading && !hasLoaded ? (
           <div className="flex flex-1 gap-4">
             {[0, 1, 2].map((column) => (
               <div key={column} className="hidden flex-1 flex-col gap-3 lg:flex">
@@ -474,6 +497,9 @@ export default function TaskClientWrapper({groupId, permissions}: TaskClientWrap
             {activeView === 'kanban' && (
               <KanbanView
                 tasks={filteredTasks}
+                scope={listScope}
+                isReloading={loading}
+                busyKeys={busyKeys}
                 permissions={permissions}
                 onTaskClick={setSelectedTask}
                 selectedTaskIds={selectedTaskIds}
@@ -486,6 +512,9 @@ export default function TaskClientWrapper({groupId, permissions}: TaskClientWrap
             {activeView === 'list' && (
               <ListView
                 tasks={filteredTasks}
+                scope={listScope}
+                isReloading={loading}
+                busyKeys={busyKeys}
                 permissions={permissions}
                 onTaskClick={setSelectedTask}
                 selectedTaskIds={selectedTaskIds}
@@ -541,6 +570,14 @@ export default function TaskClientWrapper({groupId, permissions}: TaskClientWrap
         </div>
       )}
 
+      <ConfirmDialog
+        open={isBulkDeleteOpen}
+        title={t('badges.bulkDelete')}
+        message={t('confirm.bulkDelete', {count: selectedTaskIds.length})}
+        onCancel={() => setIsBulkDeleteOpen(false)}
+        onConfirm={() => void handleBulkDelete()}
+      />
+
       <FilterSheet open={isFilterOpen} onClose={() => setIsFilterOpen(false)} filters={filters} onApplyFilters={setFilters} />
 
       <TaskDetailModal
@@ -559,7 +596,7 @@ export default function TaskClientWrapper({groupId, permissions}: TaskClientWrap
         sprints={sprints}
       />
 
-      {isFormOpen && (
+      {formMounted && (
         <TaskFormModal
           open={isFormOpen}
           initialData={undefined}
@@ -575,7 +612,7 @@ export default function TaskClientWrapper({groupId, permissions}: TaskClientWrap
         />
       )}
 
-      {isCategoryManagerOpen && (
+      {categoryManagerMounted && (
         <CategoryManagerModal
           open={isCategoryManagerOpen}
           onClose={() => setIsCategoryManagerOpen(false)}
@@ -584,7 +621,7 @@ export default function TaskClientWrapper({groupId, permissions}: TaskClientWrap
         />
       )}
 
-      {isSprintManagerOpen && (
+      {sprintManagerMounted && (
         <SprintManagerModal
           open={isSprintManagerOpen}
           onClose={() => setIsSprintManagerOpen(false)}

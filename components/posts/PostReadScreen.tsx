@@ -151,6 +151,7 @@ function GroupLinkChips({links, groupId}: {links: PostLink[]; groupId: string}) 
 
 function PostReadContent({scope, groupId = '', postId}: PostReadScreenProps) {
   const locale = useLocale();
+  const navT = useTranslations('nav');
   const postsT = useTranslations('posts');
   const detailT = useTranslations('posts.detail');
   const actionsT = useTranslations('posts.actions');
@@ -344,7 +345,7 @@ function PostReadContent({scope, groupId = '', postId}: PostReadScreenProps) {
     <section className="post-read-page space-y-4">
       <nav className="topbar-breadcrumb" aria-label="Breadcrumb">
         <Link href={`/${locale}/dashboard`} className="hover:text-[var(--text-primary)]">
-          Dashboard
+          {navT('dashboard')}
         </Link>
         <ChevronDown size={14} className="breadcrumb-sep rotate-[-90deg]" />
         <Link href={backHref} className="hover:text-[var(--text-primary)]">
@@ -355,7 +356,7 @@ function PostReadContent({scope, groupId = '', postId}: PostReadScreenProps) {
       </nav>
 
       <header className="page-header post-read-header flex flex-wrap items-start justify-between gap-3">
-        <div className="page-title-section min-w-0">
+        <div className="page-title-section min-w-0 gap-x-2 gap-y-1">
           <div className="page-title-row flex items-center gap-2">
             <h1 className="page-title text-[20px] font-semibold leading-[1.3] text-[var(--text-primary)]">{detailT('title')}</h1>
             <span className="scope-badge inline-flex items-center gap-1 rounded-[6px] bg-[rgba(136,136,136,0.10)] px-2 py-0.5 text-[11px] font-medium uppercase tracking-[0.03em] text-[var(--text-secondary)]">
@@ -363,7 +364,7 @@ function PostReadContent({scope, groupId = '', postId}: PostReadScreenProps) {
               {scope === 'group' ? detailT('group') : detailT('global')}
             </span>
           </div>
-          <p className="page-subtitle mt-1 text-[13px] text-[var(--text-tertiary)]">{detailT('subtitle')}</p>
+          <p className="page-subtitle text-[13px] sm:mt-1 text-[var(--text-tertiary)]">{detailT('subtitle')}</p>
         </div>
 
         <div className="post-read-actions flex items-center gap-2">

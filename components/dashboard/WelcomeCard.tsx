@@ -16,7 +16,7 @@ export default function WelcomeCard() {
   if (summary?.group_count !== 0) return null;
 
   return (
-    <Card className="p-6">
+    <Card data-snow-catch className="p-4 sm:p-6">
       <div className="mb-5 flex gap-4">
         <div className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-fg-secondary">
           <Sparkles size={24} strokeWidth={1.75} />

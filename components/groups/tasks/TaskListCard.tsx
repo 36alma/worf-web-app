@@ -29,6 +29,9 @@ export const STATUS_VARIANT: Record<string, BadgeVariant> = {
 
 export interface TaskListCardProps {
   task: Task;
+  /** The card's key in the list around it (see `ListMotion`). */
+  motionId: string;
+  isBusy?: boolean;
   onClick: () => void;
   isSelected?: boolean;
   onToggleSelection?: () => void;
@@ -38,6 +41,8 @@ export interface TaskListCardProps {
 
 export default function TaskListCard({
   task,
+  motionId,
+  isBusy,
   onClick,
   isSelected,
   onToggleSelection,
@@ -55,6 +60,8 @@ export default function TaskListCard({
 
   return (
     <div
+      data-motion-id={motionId}
+      data-busy={isBusy || undefined}
       onClick={onClick}
       style={{touchAction: 'manipulation'}}
       className={clsx(

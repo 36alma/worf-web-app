@@ -28,6 +28,8 @@ const ACTION_STATUS_VARIANT: Record<string, 'info' | 'success' | 'neutral' | 'da
 
 export interface InboxItemProps {
   item: InboxItemType;
+  /** The row's key in the list around it (see `ListMotion`). */
+  motionId: string;
   busy: boolean;
   onOpen: () => void;
   onAccept: () => void;
@@ -37,7 +39,7 @@ export interface InboxItemProps {
   onDelete: () => void;
 }
 
-export default function InboxItem({item, busy, onOpen, onAccept, onDecline, onToggleRead, onToggleArchive, onDelete}: InboxItemProps) {
+export default function InboxItem({item, motionId, busy, onOpen, onAccept, onDecline, onToggleRead, onToggleArchive, onDelete}: InboxItemProps) {
   const t = useTranslations('notifications');
   const locale = useLocale();
 
@@ -57,6 +59,8 @@ export default function InboxItem({item, busy, onOpen, onAccept, onDecline, onTo
 
   return (
     <li
+      data-motion-id={motionId}
+      data-busy={busy || undefined}
       className={`rounded-md border border-[var(--border-subtle)] p-3 transition-colors ${
         item.read ? 'bg-transparent' : 'bg-[var(--bg-hover)]'
       }`}
@@ -87,7 +91,7 @@ export default function InboxItem({item, busy, onOpen, onAccept, onDecline, onTo
                 onClick={onAccept}
                 className="rounded-md border border-[var(--border-strong)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50"
               >
-                {busy ? t('action_busy') : t('action_accept')}
+                {t('action_accept')}
               </button>
               <button
                 type="button"
@@ -95,7 +99,7 @@ export default function InboxItem({item, busy, onOpen, onAccept, onDecline, onTo
                 onClick={onDecline}
                 className="rounded-md border border-[var(--border-strong)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50"
               >
-                {busy ? t('action_busy') : t('action_decline')}
+                {t('action_decline')}
               </button>
             </>
           ) : (

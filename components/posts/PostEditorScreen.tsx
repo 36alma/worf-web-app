@@ -161,6 +161,7 @@ const createdPostId = (payload: unknown): string => {
 
 export default function PostEditorScreen({scope, groupId = '', postId = ''}: PostEditorScreenProps) {
   const locale = useLocale();
+  const navT = useTranslations('nav');
   const postsT = useTranslations('posts');
   const formT = useTranslations('posts.form');
   const editT = useTranslations('posts.edit');
@@ -551,7 +552,7 @@ export default function PostEditorScreen({scope, groupId = '', postId = ''}: Pos
     <section className="space-y-6">
       <nav className="topbar-breadcrumb" aria-label="Breadcrumb">
         <Link href={`/${locale}/dashboard`} className="hover:text-[var(--text-primary)]">
-          Dashboard
+          {navT('dashboard')}
         </Link>
         <ChevronDown size={14} className="breadcrumb-sep rotate-[-90deg]" />
         <Link href={backHref} className="hover:text-[var(--text-primary)]">
@@ -562,7 +563,7 @@ export default function PostEditorScreen({scope, groupId = '', postId = ''}: Pos
       </nav>
 
       <div className="page-header flex flex-wrap items-start justify-between gap-3">
-        <div className="page-title-section min-w-0">
+        <div className="page-title-section min-w-0 gap-x-2 gap-y-1">
           <div className="page-title-row flex items-center gap-2">
             <h1 className="page-title flex items-center gap-2 text-[20px] font-semibold leading-[1.3] text-[var(--text-primary)]">
               <FileText size={20} />
@@ -578,7 +579,7 @@ export default function PostEditorScreen({scope, groupId = '', postId = ''}: Pos
               <span className={`post-status-badge status-${originalStatus}`}>{postsT(`status.${originalStatus}`)}</span>
             )}
           </div>
-          <p className="page-subtitle mt-1 text-[13px] text-[var(--text-tertiary)]">
+          <p className="page-subtitle text-[13px] sm:mt-1 text-[var(--text-tertiary)]">
             {submitting ? editT('saving') : hasChanges ? editT('unsavedChanges') : `${editT('saved')}${lastSavedAt ? ` - ${lastSavedAt}` : ''}`}
           </p>
         </div>
@@ -671,7 +672,8 @@ export default function PostEditorScreen({scope, groupId = '', postId = ''}: Pos
         {loading ? (
           <p className="text-sm text-[var(--text-secondary)]">{editT('loading')}</p>
         ) : (
-          <fieldset disabled={isPending} className="space-y-6">
+          // A fieldset is never narrower than its content unless told so: the toolbar would push it out of a phone.
+          <fieldset disabled={isPending} className="min-w-0 space-y-6">
             <section className="form-section">
               <div className={sectionHeaderClass}>
                 <FileText size={16} strokeWidth={1.75} />

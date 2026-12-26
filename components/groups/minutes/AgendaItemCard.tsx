@@ -5,6 +5,7 @@ import {useTranslations} from 'next-intl';
 import {Trash2} from 'lucide-react';
 import toast from 'react-hot-toast';
 import Button from '@/components/ui/Button';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import {Input} from '@/components/ui/Input';
 import MinutesContentEditor from './editor/MinutesContentEditor';
 import {useChipOpener} from './editor/useChipOpener';
@@ -25,6 +26,9 @@ export default function AgendaItemCard({groupId, item, editable, onDeleted, onUp
   const [title, setTitle] = useState(item.title);
   const [contentHtml, setContentHtml] = useState(item.content_html ?? '');
   const [contentError, setContentError] = useState<string | null>(null);
+  const [isSavingContent, setIsSavingContent] = useState(false);
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const {onContentClick} = useChipOpener();
 
   const persistField = async (field: 'title' | 'content_html', value: string) => {
@@ -54,18 +58,29 @@ export default function AgendaItemCard({groupId, item, editable, onDeleted, onUp
     }
   };
 
+  const saveContent = async () => {
+    setIsSavingContent(true);
+    await persistField('content_html', contentHtml);
+    setIsSavingContent(false);
+  };
+
   const handleDeleteAgendaItem = async () => {
-    if (!window.confirm(t('agenda.delete_confirm'))) return;
+    setIsDeleting(true);
     try {
       await deleteAgendaItem({group_id: groupId, agenda_item_id: item.id});
       onDeleted(item.id);
     } catch (error) {
       toast.error(translateMinutesApiError(t, error, 'errors.default'));
+      setIsDeleting(false);
     }
   };
 
   return (
-    <div className="space-y-3 rounded-xl border border-[var(--border-default)] p-4">
+    <div
+      data-motion-id={item.id}
+      data-busy={isDeleting || undefined}
+      className="space-y-3 rounded-xl border border-[var(--border-default)] p-4"
+    >
       <div className="flex items-center justify-between gap-2">
         {editable ? (
           <Input
@@ -78,7 +93,7 @@ export default function AgendaItemCard({groupId, item, editable, onDeleted, onUp
           <h3 className="font-medium text-[var(--text-primary)]">{title}</h3>
         )}
         {editable && (
-          <Button variant="ghost" size="sm" onClick={handleDeleteAgendaItem}>
+          <Button variant="ghost" size="sm" onClick={() => setIsConfirmingDelete(true)} aria-label={t('agenda.remove')}>
             <Trash2 className="h-4 w-4" />
           </Button>
         )}
@@ -94,13 +109,14 @@ export default function AgendaItemCard({groupId, item, editable, onDeleted, onUp
               onChange={setContentHtml}
               placeholder={t('agenda.content_placeholder')}
             />
-            {contentError && <p className="text-sm text-[var(--danger,#ef4444)]">{contentError}</p>}
+            {contentError && <p className="motion-rise-in text-sm text-[var(--danger,#ef4444)]">{contentError}</p>}
             <div className="flex justify-end">
               <Button
                 variant="secondary"
                 size="sm"
                 disabled={contentHtml === (item.content_html ?? '')}
-                onClick={() => void persistField('content_html', contentHtml)}
+                loading={isSavingContent}
+                onClick={() => void saveContent()}
               >
                 {t('agenda.save_content')}
               </Button>
@@ -108,12 +124,21 @@ export default function AgendaItemCard({groupId, item, editable, onDeleted, onUp
           </div>
         ) : (
           <div
-            className="prose prose-invert minutes-content max-w-none"
+            className="post-detail-content prose prose-invert minutes-content max-w-none"
             onClick={onContentClick}
             dangerouslySetInnerHTML={{__html: contentHtml}}
           />
         )}
       </div>
+
+      <ConfirmDialog
+        open={isConfirmingDelete}
+        title={t('agenda.delete_confirm')}
+        message={item.title}
+        confirmLabel={t('agenda.remove')}
+        onCancel={() => setIsConfirmingDelete(false)}
+        onConfirm={() => void handleDeleteAgendaItem()}
+      />
     </div>
   );
 }

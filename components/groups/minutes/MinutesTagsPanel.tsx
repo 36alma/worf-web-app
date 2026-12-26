@@ -6,6 +6,8 @@ import {Tag, X} from 'lucide-react';
 import toast from 'react-hot-toast';
 import Button from '@/components/ui/Button';
 import {Input} from '@/components/ui/Input';
+import ListMotion from '@/components/ui/ListMotion';
+import {useBusyKeys} from '@/hooks/useBusyKeys';
 import {TAG_CHIP_CLASS} from './MinutesTagChips';
 import {checkTagAdditions, parseTagInput, sortTags, tagKey} from './tags';
 import {MINUTES_TAG_MAX_LENGTH, MINUTES_TAGS_PER_MINUTES, type MinutesTagCount} from './types';
@@ -29,6 +31,7 @@ export default function MinutesTagsPanel({groupId, minutesId, tags, canEdit, onC
   const listId = useId();
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  const {busyKeys, runBusy} = useBusyKeys();
   const [suggestions, setSuggestions] = useState<string[]>([]);
 
   useEffect(() => {
@@ -44,6 +47,7 @@ export default function MinutesTagsPanel({groupId, minutesId, tags, canEdit, onC
 
   if (!canEdit && tags.length === 0) return null;
 
+  const sortedTags = sortTags(tags, locale);
   const own = new Set(tags.map(tagKey));
   const options = suggestions.filter((name) => !own.has(tagKey(name)));
   const full = tags.length >= MINUTES_TAGS_PER_MINUTES;
@@ -77,17 +81,17 @@ export default function MinutesTagsPanel({groupId, minutesId, tags, canEdit, onC
     }
   };
 
-  const handleRemove = async (tag: string) => {
-    setBusy(true);
-    try {
-      const {data} = await removeMinutesTags({group_id: groupId, minutes_id: minutesId, tags: [tag]});
-      onChange((data as {tags?: string[]}).tags ?? tags.filter((existing) => tagKey(existing) !== tagKey(tag)));
-    } catch (error) {
-      toast.error(translateMinutesApiError(t, error, 'errors.default'));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const handleRemove = (tag: string) =>
+    runBusy([tag], async () => {
+      try {
+        const {data} = await removeMinutesTags({group_id: groupId, minutes_id: minutesId, tags: [tag]});
+        onChange((data as {tags?: string[]}).tags ?? tags.filter((existing) => tagKey(existing) !== tagKey(tag)));
+      } catch (error) {
+        toast.error(translateMinutesApiError(t, error, 'errors.default'));
+      }
+    });
+  // The answer lists every tag of the record, so only one change may be on its way.
+  const isChanging = busy || busyKeys.size > 0;
 
   return (
     <div className="space-y-3 rounded-xl border border-[var(--border-default)] p-4">
@@ -96,28 +100,29 @@ export default function MinutesTagsPanel({groupId, minutesId, tags, canEdit, onC
         {t('tags.title')}
       </h2>
 
-      {tags.length === 0 ? (
-        <p className="text-sm text-[var(--text-secondary)]">{t('tags.empty')}</p>
-      ) : (
-        <ul className="flex flex-wrap gap-1.5">
-          {sortTags(tags, locale).map((tag) => (
-            <li key={tag} className={TAG_CHIP_CLASS}>
-              <span className="truncate">{tag}</span>
-              {canEdit && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  aria-label={t('tags.remove', {tag})}
-                  className="rounded-full p-0.5 text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
-                  onClick={() => void handleRemove(tag)}
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      <ListMotion
+        as="ul"
+        ids={sortedTags}
+        className="flex flex-wrap gap-1.5"
+        whenEmpty={<p className="motion-fade-in text-sm text-[var(--text-secondary)]">{t('tags.empty')}</p>}
+      >
+        {sortedTags.map((tag) => (
+          <li key={tag} data-motion-id={tag} data-busy={busyKeys.has(tag) || undefined} className={TAG_CHIP_CLASS}>
+            <span className="truncate">{tag}</span>
+            {canEdit && (
+              <button
+                type="button"
+                disabled={isChanging}
+                aria-label={t('tags.remove', {tag})}
+                className="rounded-full p-0.5 text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
+                onClick={() => void handleRemove(tag)}
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </li>
+        ))}
+      </ListMotion>
 
       {canEdit && (
         <form onSubmit={handleAdd} className="space-y-1.5">
@@ -125,7 +130,7 @@ export default function MinutesTagsPanel({groupId, minutesId, tags, canEdit, onC
             <Input
               value={input}
               list={listId}
-              disabled={busy || full}
+              disabled={isChanging || full}
               placeholder={t('tags.add_placeholder')}
               aria-label={t('tags.add_placeholder')}
               onChange={(event) => setInput(event.target.value)}
@@ -135,7 +140,7 @@ export default function MinutesTagsPanel({groupId, minutesId, tags, canEdit, onC
                 <option key={name} value={name} />
               ))}
             </datalist>
-            <Button type="submit" variant="secondary" loading={busy} disabled={busy || full || !input.trim()}>
+            <Button type="submit" variant="secondary" loading={busy} disabled={isChanging || full || !input.trim()}>
               {t('tags.add')}
             </Button>
           </div>

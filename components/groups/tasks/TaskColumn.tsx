@@ -4,14 +4,19 @@ import {SortableContext, verticalListSortingStrategy} from '@dnd-kit/sortable';
 import {ChevronDown, ChevronRight, MoreHorizontal} from 'lucide-react';
 import clsx from 'clsx';
 import {useTranslations} from 'next-intl';
-import {Task, Sprint} from './types';
+import {Task, Sprint, taskKey} from './types';
 import SortableTaskCard from './SortableTaskCard';
 import EmptyState from '@/components/ui/EmptyState';
+import PopOnChange from '@/components/ui/PopOnChange';
 
 export interface TaskColumnProps {
   id: string; // The column status name
   title: string;
   tasks: Task[];
+  /** The key of each task on the board around the column (see `ListMotion`), by task id. */
+  motionIds?: ReadonlyMap<string, string>;
+  /** Tasks an action is running on, by `taskKey`. */
+  busyKeys?: ReadonlySet<string>;
   wipLimit?: number;
   permissions: any;
   onTaskClick: (task: Task) => void;
@@ -34,6 +39,8 @@ export default function TaskColumn({
   id,
   title,
   tasks,
+  motionIds,
+  busyKeys,
   wipLimit,
   permissions,
   onTaskClick,
@@ -62,9 +69,12 @@ export default function TaskColumn({
         <div className="flex flex-1 items-start justify-center pt-4" style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}>
           <h3 className="font-medium tracking-wider text-fg">{title}</h3>
         </div>
-        <span className="flex size-6 items-center justify-center rounded-full bg-surface-2 text-caption font-medium text-fg-secondary">
+        <PopOnChange
+          value={tasks.length}
+          className="size-6 items-center justify-center rounded-full bg-surface-2 text-caption font-medium text-fg-secondary"
+        >
           {tasks.length}
-        </span>
+        </PopOnChange>
       </div>
     );
   }
@@ -94,23 +104,26 @@ export default function TaskColumn({
             aria-hidden
           />
           <h3 className={clsx('text-section', isOverWip ? 'text-danger' : 'text-fg')}>{title}</h3>
-          <span
+          <PopOnChange
+            value={tasks.length}
             className={clsx('text-caption tabular-nums', isOverWip ? 'text-danger' : 'text-fg-muted')}
           >
             {tasks.length}
-          </span>
+          </PopOnChange>
         </div>
         <button className="text-fg-muted hover:text-fg" aria-label="Column actions">
           <MoreHorizontal size={16} />
         </button>
       </div>
 
-      <div className="flex flex-1 flex-col gap-3 overflow-y-auto pr-1">
+      <div className="flex flex-1 flex-col gap-3 overflow-y-auto overflow-x-hidden pr-1">
         <SortableContext items={tasks.map((task) => task.id)} strategy={verticalListSortingStrategy}>
           {tasks.map((task) => (
             <SortableTaskCard
-              key={task.id}
+              key={motionIds?.get(task.id) ?? task.id}
+              motionId={motionIds?.get(task.id)}
               task={task}
+              isBusy={busyKeys?.has(taskKey(task))}
               permissions={permissions}
               onClick={() => onTaskClick(task)}
               isSelected={selectedTaskIds.includes(task.id)}

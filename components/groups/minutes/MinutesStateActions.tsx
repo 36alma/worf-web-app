@@ -7,6 +7,7 @@ import {Undo2} from 'lucide-react';
 import toast from 'react-hot-toast';
 import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import {useLingering} from '@/hooks/useLingering';
 import {Switch} from '@/components/ui/Switch';
 import {finalizeMinutes, recallMinutes, reviseMinutes} from '@/lib/api/minutes';
 import {
@@ -73,6 +74,7 @@ export default function MinutesStateActions({
   const locale = useLocale();
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState<PendingConfirm>(null);
+  const shownConfirm = useLingering(confirming);
   /** "Notify the witnesses" — on by default, like the server. */
   const [notifyWitnesses, setNotifyWitnesses] = useState(true);
 
@@ -189,12 +191,12 @@ export default function MinutesStateActions({
         </>
       )}
 
-      {confirming && (
+      {shownConfirm && (
         <ConfirmDialog
-          open
-          title={confirmCopy[confirming].title}
-          message={confirmCopy[confirming].message}
-          confirmLabel={confirmCopy[confirming].confirmLabel}
+          open={confirming !== null}
+          title={confirmCopy[shownConfirm].title}
+          message={confirmCopy[shownConfirm].message}
+          confirmLabel={confirmCopy[shownConfirm].confirmLabel}
           onCancel={() => setConfirming(null)}
           onConfirm={runConfirmed}
         >

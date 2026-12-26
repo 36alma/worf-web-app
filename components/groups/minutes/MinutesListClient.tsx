@@ -7,12 +7,14 @@ import {BellRing, FileUp, Plus, Search, Trash2, X} from 'lucide-react';
 import toast from 'react-hot-toast';
 
 import Button from '@/components/ui/Button';
+import ListMotion from '@/components/ui/ListMotion';
 import Skeleton from '@/components/ui/Skeleton';
 import {Input} from '@/components/ui/Input';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
 import MinutesCard from './MinutesCard';
 import {
   MINUTES_STATUSES,
+  minutesKey,
   type MeetingMinutes,
   type MinutesListResponse,
   type MinutesStatus,
@@ -21,6 +23,7 @@ import {
 import {listMinutes, listMinutesTags, listPendingWitnessMinutes} from '@/lib/api/minutes';
 import {translateMinutesApiError, translateMinutesStatus} from '@/lib/i18n/minutes';
 import {matchesSearch} from '@/lib/utils/search';
+import {stableKeys} from '@/lib/utils/stableKeys';
 
 export interface MinutesListClientProps {
   groupId: string;
@@ -46,6 +49,7 @@ export default function MinutesListClient({groupId, permissions}: MinutesListCli
   const locale = useLocale();
   const [minutes, setMinutes] = useState<MeetingMinutes[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [statusFilter, setStatusFilter] = useState<MinutesStatus | typeof ALL>(ALL);
   const [archivedView, setArchivedView] = useState<ArchivedView>('active');
   const [tagFilter, setTagFilter] = useState<string>(ALL);
@@ -78,18 +82,21 @@ export default function MinutesListClient({groupId, permissions}: MinutesListCli
   );
 
   const load = useCallback(async () => {
-    generation.current += 1;
+    const current = ++generation.current;
     setLoading(true);
     setLoadFailed(false);
     try {
       const payload = await fetchPage(1);
+      if (current !== generation.current) return; // the filters changed again meanwhile
       setMinutes(payload.minutes ?? []);
       setPage(1);
       setTotalPages(Math.max(1, payload.total_pages ?? 1));
+      setHasLoaded(true);
     } catch (error) {
+      if (current !== generation.current) return;
       toast.error(translateMinutesApiError(t, error, 'errors.default'));
     } finally {
-      setLoading(false);
+      if (current === generation.current) setLoading(false);
     }
   }, [fetchPage, t]);
 
@@ -100,8 +107,8 @@ export default function MinutesListClient({groupId, permissions}: MinutesListCli
       const payload = await fetchPage(page + 1);
       if (current !== generation.current) return; // the filters changed meanwhile
       setMinutes((existing) => {
-        const known = new Set(existing.map((item) => item.id));
-        return [...existing, ...(payload.minutes ?? []).filter((item) => !known.has(item.id))];
+        const known = new Set(existing.map(minutesKey));
+        return [...existing, ...(payload.minutes ?? []).filter((item) => !known.has(minutesKey(item)))];
       });
       setPage(page + 1);
       setTotalPages(Math.max(1, payload.total_pages ?? totalPages));
@@ -153,7 +160,7 @@ export default function MinutesListClient({groupId, permissions}: MinutesListCli
     };
   }, [groupId, permissions.approve]);
 
-  const pendingIds = useMemo(() => new Set(pending.map((m) => m.id)), [pending]);
+  const pendingKeys = useMemo(() => new Set(pending.map(minutesKey)), [pending]);
   // The server orders tags by code point; the filter should follow the UI language.
   const sortedTags = useMemo(
     () => [...tags].sort((a, b) => a.name.localeCompare(b.name, locale, {sensitivity: 'base'})),
@@ -169,6 +176,8 @@ export default function MinutesListClient({groupId, permissions}: MinutesListCli
   );
   const stillSearching = searching && !onlyPending && hasMore && !capped && !loadFailed;
   const filtered = statusFilter !== ALL || tagFilter !== ALL || archivedView !== 'active';
+  const isEmpty = visible.length === 0 && !stillSearching;
+  const keys = stableKeys(visible, minutesKey);
 
   return (
     <section className="flex min-h-0 w-full flex-1 flex-col gap-4">
@@ -282,25 +291,15 @@ export default function MinutesListClient({groupId, permissions}: MinutesListCli
         </div>
       </div>
 
-      {loading && !onlyPending ? (
+      {loading && !hasLoaded && !onlyPending ? (
         <div className="space-y-2">
           <Skeleton className="h-16 w-full" />
           <Skeleton className="h-16 w-full" />
           <Skeleton className="h-16 w-full" />
         </div>
-      ) : visible.length === 0 && !stillSearching ? (
-        <p className="text-sm text-[var(--text-secondary)]" role="status">
-          {searching
-            ? t('list.no_results', {query})
-            : onlyPending
-              ? t('list.awaiting_empty')
-              : filtered
-                ? t('list.empty_filtered')
-                : t('list.empty')}
-        </p>
       ) : (
         <div className="space-y-2">
-          {searching && !onlyPending && (
+          {searching && !onlyPending && !isEmpty && (
             <p className="text-xs text-[var(--text-tertiary)]" role="status">
               {stillSearching
                 ? t('list.search_loading', {count: minutes.length})
@@ -311,10 +310,36 @@ export default function MinutesListClient({groupId, permissions}: MinutesListCli
                     : t('list.search_count', {count: visible.length})}
             </p>
           )}
-          {visible.map((item) => (
-            <MinutesCard key={item.id} groupId={groupId} minutes={item} awaitingMyVote={pendingIds.has(item.id)} />
-          ))}
-          {!searching && !onlyPending && hasMore && (
+          <ListMotion
+            ids={keys}
+            scope={[onlyPending, statusFilter, archivedView, tagFilter, query, page].join('|')}
+            aria-busy={loading && !onlyPending}
+            className="space-y-2"
+            whenEmpty={
+              isEmpty && (
+                <p className="motion-fade-in text-sm text-[var(--text-secondary)]" role="status">
+                  {searching
+                    ? t('list.no_results', {query})
+                    : onlyPending
+                      ? t('list.awaiting_empty')
+                      : filtered
+                        ? t('list.empty_filtered')
+                        : t('list.empty')}
+                </p>
+              )
+            }
+          >
+            {visible.map((item, index) => (
+              <MinutesCard
+                key={keys[index]}
+                motionId={keys[index]}
+                groupId={groupId}
+                minutes={item}
+                awaitingMyVote={pendingKeys.has(minutesKey(item))}
+              />
+            ))}
+          </ListMotion>
+          {!searching && !onlyPending && !isEmpty && hasMore && (
             <div className="flex justify-center pt-2">
               <Button variant="secondary" loading={loadingMore} onClick={() => void loadMore()}>
                 {t('list.load_more')}

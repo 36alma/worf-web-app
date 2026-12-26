@@ -130,20 +130,18 @@ export default function MinutesVersionsPanel({groupId, minutesId, status, canMod
         <p className="text-xs text-[var(--text-tertiary)]">{t('versions.archived_hint')}</p>
       )}
 
-      {confirmId && (
-        <ConfirmDialog
-          open
-          title={t('versions.restore')}
-          message={approved ? t('versions.restore_confirm_approved', {version: approved.version}) : t('versions.restore_confirm')}
-          confirmLabel={t('versions.restore')}
-          onCancel={() => setConfirmId(null)}
-          onConfirm={() => {
-            const id = confirmId;
-            setConfirmId(null);
-            if (id) void handleRestore(id);
-          }}
-        />
-      )}
+      <ConfirmDialog
+        open={confirmId !== null}
+        title={t('versions.restore')}
+        message={approved ? t('versions.restore_confirm_approved', {version: approved.version}) : t('versions.restore_confirm')}
+        confirmLabel={t('versions.restore')}
+        onCancel={() => setConfirmId(null)}
+        onConfirm={() => {
+          const id = confirmId;
+          setConfirmId(null);
+          if (id) void handleRestore(id);
+        }}
+      />
     </div>
   );
 }

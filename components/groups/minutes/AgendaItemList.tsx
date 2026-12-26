@@ -1,11 +1,12 @@
 'use client';
 
-import {useState} from 'react';
+import {useState, type FormEvent} from 'react';
 import {useTranslations} from 'next-intl';
 import {Plus} from 'lucide-react';
 import toast from 'react-hot-toast';
 import Button from '@/components/ui/Button';
 import {Input} from '@/components/ui/Input';
+import ListMotion from '@/components/ui/ListMotion';
 import AgendaItemCard from './AgendaItemCard';
 import type {AgendaItem} from './types';
 import {createAgendaItem} from '@/lib/api/minutes';
@@ -22,9 +23,13 @@ export interface AgendaItemListProps {
 export default function AgendaItemList({groupId, minutesId, agendaItems, editable, onChange}: AgendaItemListProps) {
   const t = useTranslations('group_minutes');
   const [newTitle, setNewTitle] = useState('');
+  const [isAdding, setIsAdding] = useState(false);
+  const sortedItems = [...agendaItems].sort((a, b) => a.sort_order - b.sort_order);
 
-  const handleAdd = async () => {
-    if (!newTitle.trim()) return;
+  const handleAdd = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!newTitle.trim() || isAdding) return;
+    setIsAdding(true);
     try {
       const sortOrder = agendaItems.length;
       const {data} = await createAgendaItem({
@@ -41,6 +46,8 @@ export default function AgendaItemList({groupId, minutesId, agendaItems, editabl
       setNewTitle('');
     } catch (error) {
       toast.error(translateMinutesApiError(t, error, 'errors.default'));
+    } finally {
+      setIsAdding(false);
     }
   };
 
@@ -49,10 +56,8 @@ export default function AgendaItemList({groupId, minutesId, agendaItems, editabl
       <div className="flex items-center justify-between">
         <h2 className="font-semibold text-[var(--text-primary)]">{t('agenda.title')}</h2>
       </div>
-      {agendaItems
-        .slice()
-        .sort((a, b) => a.sort_order - b.sort_order)
-        .map((item) => (
+      <ListMotion ids={sortedItems.map((item) => item.id)} className="space-y-3" whenEmpty={<></>}>
+        {sortedItems.map((item) => (
           <AgendaItemCard
             key={item.id}
             groupId={groupId}
@@ -62,13 +67,20 @@ export default function AgendaItemList({groupId, minutesId, agendaItems, editabl
             onUpdated={(id, patch) => onChange(agendaItems.map((a) => (a.id === id ? {...a, ...patch} : a)))}
           />
         ))}
+      </ListMotion>
       {editable && (
-        <div className="flex gap-2">
+        <form onSubmit={handleAdd} className="flex gap-2">
           <Input value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder={t('agenda.item_title')} />
-          <Button variant="secondary" onClick={handleAdd} startIcon={<Plus className="h-4 w-4" />}>
+          <Button
+            type="submit"
+            variant="secondary"
+            loading={isAdding}
+            disabled={!newTitle.trim()}
+            startIcon={<Plus className="h-4 w-4" />}
+          >
             {t('agenda.add')}
           </Button>
-        </div>
+        </form>
       )}
     </div>
   );

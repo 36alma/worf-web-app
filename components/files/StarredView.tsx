@@ -7,6 +7,7 @@ import toast from 'react-hot-toast';
 import { getStarred, starFile, unstarFile, requestDownload, buildDownloadUrl } from '@/lib/api/files';
 import { starFolder, unstarFolder } from '@/lib/api/folders';
 import { translateFileApiError } from '@/lib/i18n/files';
+import { useBusyKeys } from '@/hooks/useBusyKeys';
 import { usePagedDualList } from '@/hooks/usePagedDualList';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
@@ -15,7 +16,7 @@ import FileTable from '@/components/files/FileTable';
 import FileDetailSheet from '@/components/files/FileDetailSheet';
 import PreviewModal from '@/components/files/PreviewModal';
 import { type ActionMenuItem } from '@/components/files/EntryActionsMenu';
-import { toFileEntries, toFolderEntries, type FsEntry } from '@/components/files/entryTypes';
+import { entryKey, toFileEntries, toFolderEntries, type FsEntry } from '@/components/files/entryTypes';
 
 const PAGE_SIZE = 20;
 
@@ -25,11 +26,14 @@ export default function StarredView() {
   const router = useRouter();
   const [selectedFileId, setSelectedFileId] = useState<string | null>(null);
   const [previewFileId, setPreviewFileId] = useState<string | null>(null);
+  const { busyKeys, runBusy } = useBusyKeys();
 
   const {
     listA: folders,
     listB: files,
-    isLoading,
+    loadedCount,
+    isInitialLoading,
+    isLoadingMore,
     hasMore,
     loadMore,
     reset: refetch,
@@ -64,15 +68,16 @@ export default function StarredView() {
     if (scope === 'private') router.push(`/${locale}/files/folder/${encodeURIComponent(id)}`);
   };
 
-  const handleToggleStar = async (entry: FsEntry) => {
-    try {
-      if (entry.kind === 'file') await unstarFile(entry.id);
-      else await unstarFolder(entry.id);
-      refetch();
-    } catch (error) {
-      toast.error(translateFileApiError(t, error, 'errors.default'));
-    }
-  };
+  const handleToggleStar = (entry: FsEntry) =>
+    runBusy([entryKey(entry)], async () => {
+      try {
+        if (entry.kind === 'file') await unstarFile(entry.id);
+        else await unstarFolder(entry.id);
+        await refetch();
+      } catch (error) {
+        toast.error(translateFileApiError(t, error, 'errors.default'));
+      }
+    });
 
   const buildActionItems = (entry: FsEntry): ActionMenuItem[] => [
     ...(entry.kind === 'file'
@@ -97,23 +102,17 @@ export default function StarredView() {
     },
   ];
 
-  if (!isLoading && entries.length === 0) {
-    return (
-      <section className="space-y-4">
-        <h1 className="text-lg font-semibold text-[var(--text-primary)]">{t('subnav.starred')}</h1>
-        <EmptyState icon={<Star size={24} strokeWidth={1.5} />}>{t('starred.emptyText')}</EmptyState>
-      </section>
-    );
-  }
-
   return (
     <section className="space-y-4">
       <h1 className="text-lg font-semibold text-[var(--text-primary)]">{t('subnav.starred')}</h1>
-      {isLoading && entries.length === 0 ? (
+      {isInitialLoading ? (
         <div className="h-10 w-full animate-pulse rounded-lg bg-[var(--bg-elevated)]" />
       ) : (
         <FileTable
           entries={entries}
+          scope={String(loadedCount)}
+          busyKeys={busyKeys}
+          whenEmpty={<EmptyState icon={<Star size={24} strokeWidth={1.5} />}>{t('starred.emptyText')}</EmptyState>}
           selectedIds={new Set()}
           onToggleSelect={() => undefined}
           onOpenFile={setSelectedFileId}
@@ -126,15 +125,15 @@ export default function StarredView() {
           selectable={false}
         />
       )}
-      {!isLoading && hasMore && (
+      {hasMore && (
         <div className="flex justify-center">
-          <Button type="button" variant="secondary" onClick={loadMore}>{t('table.loadMore')}</Button>
+          <Button type="button" variant="secondary" loading={isLoadingMore} onClick={loadMore}>{t('table.loadMore')}</Button>
         </div>
       )}
       <FileDetailSheet
         fileId={selectedFileId}
         onClose={() => setSelectedFileId(null)}
-        onDeleted={() => { setSelectedFileId(null); refetch(); }}
+        onDeleted={() => { setSelectedFileId(null); void refetch(); }}
         onChanged={refetch}
         onPreview={setPreviewFileId}
       />

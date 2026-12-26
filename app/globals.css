@@ -111,6 +111,13 @@ html[data-theme='dark'] {
   --radius-md: 8px;
   --radius-lg: 12px;
 
+  /* motion: closing is quicker than opening */
+  --motion-fast: 120ms;
+  --motion-base: 180ms;
+  --motion-slow: 260ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+
   /* legacy aliases used by existing components */
   --bg: var(--bg-root);
   --surface: var(--bg-surface);
@@ -240,8 +247,10 @@ textarea::placeholder {
   background: var(--accent);
   color: #fff !important;
   border-radius: 50%;
-  min-width: 24px;
+  flex: none;
+  width: 24px;
   height: 24px;
+  padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -367,6 +376,11 @@ textarea::placeholder {
   font-weight: 500;
 }
 
+/* In the narrow days of a phone the time alone can be wider than the event. */
+.worf-calendar .fc-daygrid-dot-event {
+  overflow: hidden;
+}
+
 .worf-calendar .fc-event-cancelled {
   opacity: 0.4;
   text-decoration: line-through;
@@ -386,7 +400,7 @@ textarea::placeholder {
 }
 
 .page-content {
-  animation: fadeInUp 300ms ease-out;
+  animation: fadeInUp var(--motion-slow) var(--ease-out);
 }
 
 @keyframes fadeInUp {
@@ -401,51 +415,6 @@ textarea::placeholder {
   }
 }
 
-.table-row {
-  animation: fadeIn 200ms ease-out;
-  animation-fill-mode: backwards;
-}
-
-.table-row:nth-child(1) {
-  animation-delay: 0ms;
-}
-
-.table-row:nth-child(2) {
-  animation-delay: 30ms;
-}
-
-.table-row:nth-child(3) {
-  animation-delay: 60ms;
-}
-
-.table-row:nth-child(4) {
-  animation-delay: 90ms;
-}
-
-.table-row:nth-child(5) {
-  animation-delay: 120ms;
-}
-
-.table-row:nth-child(6) {
-  animation-delay: 150ms;
-}
-
-.table-row:nth-child(7) {
-  animation-delay: 180ms;
-}
-
-.table-row:nth-child(8) {
-  animation-delay: 210ms;
-}
-
-.table-row:nth-child(9) {
-  animation-delay: 240ms;
-}
-
-.table-row:nth-child(10) {
-  animation-delay: 270ms;
-}
-
 @keyframes overlayShow {
   from {
     opacity: 0;
@@ -456,15 +425,37 @@ textarea::placeholder {
   }
 }
 
+@keyframes overlayHide {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
 @keyframes contentShow {
   from {
     opacity: 0;
-    transform: scale(0.97) translateY(4px);
+    transform: translateY(8px) scale(0.97);
   }
 
   to {
     opacity: 1;
-    transform: scale(1) translateY(0);
+    transform: none;
+  }
+}
+
+@keyframes contentHide {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
   }
 }
 
@@ -480,15 +471,50 @@ textarea::placeholder {
   }
 }
 
-@keyframes slideInRight {
+@keyframes dropdownOut {
   from {
-    opacity: 0;
-    transform: translateX(100%);
+    opacity: 1;
+    transform: translateY(0);
   }
 
   to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes pop {
+  0% {
+    opacity: 0.4;
+    transform: scale(0.6);
+  }
+
+  60% {
     opacity: 1;
-    transform: translateX(0);
+    transform: scale(1.15);
+  }
+
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes progressGrow {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(0.92);
+  }
+}
+
+/* No end frame: the tint fades into whatever background the item has. */
+@keyframes itemHighlight {
+  0%,
+  30% {
+    background-color: var(--accent-subtle);
   }
 }
 
@@ -509,13 +535,142 @@ textarea::placeholder {
   border-radius: 6px;
 }
 
+/* Dialogs are centred with auto margins: a centring transform would be overridden while they animate. */
 .dialog-overlay {
   pointer-events: auto;
-  animation: overlayShow 200ms ease-out;
+  animation: overlayShow var(--motion-base) ease-out;
 }
 
 .dialog-content {
-  animation: contentShow 250ms ease-out;
+  animation: contentShow var(--motion-base) var(--ease-out);
+}
+
+.dialog-overlay[data-state='closed'] {
+  animation: overlayHide var(--motion-fast) ease-in forwards;
+}
+
+.dialog-content[data-state='closed'] {
+  animation: contentHide var(--motion-fast) var(--ease-in) forwards;
+}
+
+/* A closing window takes no more clicks: a double click would run its action twice. Radix sets the property inline. */
+.dialog-overlay[data-state='closed'],
+.dialog-content[data-state='closed'],
+.sheet-panel[data-state='closed'],
+.sidebar-overlay[data-state='closed'],
+.sidebar-sheet[data-state='closed'] {
+  pointer-events: none !important;
+}
+
+/* Panels rise from the bottom on phones. From 768px up they come from the side, or open in place when they fill the screen. */
+.sheet-panel {
+  animation: sheetUp var(--motion-slow) var(--ease-out);
+}
+
+.sheet-panel[data-state='closed'] {
+  animation: sheetDown var(--motion-base) var(--ease-in) forwards;
+}
+
+@media (min-width: 768px) {
+  .sheet-side {
+    animation-name: sheetInRight;
+  }
+
+  .sheet-side[data-state='closed'] {
+    animation-name: sheetOutRight;
+  }
+
+  .sheet-full {
+    animation-name: contentShow;
+  }
+
+  .sheet-full[data-state='closed'] {
+    animation-name: contentHide;
+  }
+}
+
+/* Feedback: content replacing a placeholder, a message that appears, a number that changes. */
+.motion-fade-in {
+  animation: overlayShow var(--motion-base) ease-out;
+}
+
+.motion-rise-in {
+  animation: fadeInUp var(--motion-base) var(--ease-out);
+}
+
+.motion-pop {
+  animation: pop var(--motion-slow) var(--ease-out);
+}
+
+/* Loading the next page. The delay keeps it hidden on quick page changes; when it ends it jumps to full width and fades. */
+.navigation-progress {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 200;
+  height: 2px;
+  background: var(--accent);
+  opacity: 0;
+  pointer-events: none;
+  transform-origin: left;
+  transition: opacity var(--motion-slow) ease-in;
+}
+
+.navigation-progress[data-active='true'] {
+  opacity: 1;
+  animation: progressGrow 8s var(--ease-out) forwards;
+  transition: opacity var(--motion-fast) ease-out var(--motion-fast);
+}
+
+.motion-list {
+  animation: overlayShow var(--motion-base) ease-out;
+  transition: opacity var(--motion-fast) ease-out;
+}
+
+/* Its next state is loading. The delay keeps a quick reload from flickering. */
+.motion-list[aria-busy='true'] {
+  opacity: 0.6;
+  transition: opacity var(--motion-base) ease-out 150ms;
+}
+
+/* Where ListMotion scrolls to a new item, the bars at the edges of the screen must not cover it. */
+.motion-list [data-motion-id] {
+  scroll-margin-block: 5rem;
+}
+
+/* Set by ListMotion on an item that has just been created. */
+[data-motion-id][data-motion-new] {
+  animation: itemHighlight 1600ms ease-out;
+}
+
+/* Copies of removed items, fading where the items were. Under the sidebar and the top bar. */
+.motion-ghosts {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.motion-ghosts * {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* A bar or panel at the edge of the screen, there only while it has something to show. */
+.floating-panel {
+  animation: fadeInUp var(--motion-base) var(--ease-out);
+}
+
+.floating-panel[data-state='closed'] {
+  pointer-events: none;
+  animation: contentHide var(--motion-fast) var(--ease-in) forwards;
+}
+
+/* An item whose change is still on its way to the server. */
+[data-busy='true'] {
+  opacity: 0.5;
+  pointer-events: none;
+  transition: opacity var(--motion-fast) ease-out;
 }
 
 .dropdown-content {
@@ -523,14 +678,9 @@ textarea::placeholder {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
 }
 
-.dialog-overlay[data-state='closed'],
-.dialog-content[data-state='closed'],
-.dropdown-content[data-state='closed'] {
-  animation: none;
-}
-
-.toast {
-  animation: slideInRight 250ms ease-out;
+.dropdown-content[data-state='closed'],
+.posts-dropdown-content[data-state='closed'] {
+  animation: dropdownOut var(--motion-fast) var(--ease-in) forwards;
 }
 
 .workspace-select[data-state='open'] .chevron {
@@ -642,6 +792,7 @@ textarea::placeholder {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
   margin-bottom: 10px;
 }
 
@@ -814,7 +965,7 @@ textarea::placeholder {
   line-height: 1.7;
 }
 
-.editor-content .tiptap-editor>* {
+.editor-content .tiptap-editor>*:not(blockquote, hr) {
   border: none !important;
   box-shadow: none !important;
 }
@@ -885,16 +1036,15 @@ textarea::placeholder {
   font-size: 0.9em;
 }
 
-.editor-content .tiptap-editor hr {
-  border: none;
-  border-top: 1px solid var(--border-default);
-  margin: 2em 0;
+/* A table wider than the text is scrolled sideways, not cut. */
+.editor-content .tiptap-editor .tableWrapper {
+  margin: 1.5em 0;
+  overflow-x: auto;
 }
 
 .editor-content .tiptap-editor table {
   border-collapse: collapse;
   width: 100%;
-  margin: 1.5em 0;
   border: 1px solid var(--border-default);
   border-radius: 8px;
   overflow: hidden;
@@ -1141,13 +1291,14 @@ span[data-command-type="file"]::before { content: "F4CE"; }
   padding-left: 0.2rem;
 }
 
-.markdown-body li.task-list-item {
+.markdown-body li:is(.task-list-item, :has(> input)) {
   display: flex;
   align-items: flex-start;
   gap: 0.45rem;
 }
 
-.markdown-body li.task-list-item input[type='checkbox'] {
+.markdown-body li:is(.task-list-item, :has(> input)) input[type='checkbox'] {
+  min-height: 0;
   margin-top: 0.15rem;
 }
 
@@ -1321,21 +1472,39 @@ span[data-command-type="file"]::before { content: "F4CE"; }
   border: 1px solid var(--border-default);
 }
 
+/* A long link breaks, and a table wider than the screen is scrolled sideways. The padding leaves room for the numbers of
+   a long list, which would be cut at the edge. */
 .post-detail-content {
+  margin-inline: -8px;
+  padding-inline: 8px;
+  overflow-x: auto;
+  overflow-wrap: break-word;
   color: var(--text-primary);
   font-size: 15px;
   line-height: 1.7;
   max-width: none;
 }
 
-.post-detail-content h1 {
+/* What the tools of the editor make looks the same where it is written and where it is read. Tailwind's reset takes the
+   size of headings and the marks of lists away. `revert` gives the marks back, those of nested lists too. */
+:is(.tiptap-editor, .post-detail-content) h1 {
   font-size: 28px;
   font-weight: 700;
 }
 
-.post-detail-content h2 {
+:is(.tiptap-editor, .post-detail-content) h2 {
   font-size: 22px;
   font-weight: 600;
+}
+
+:is(.tiptap-editor, .post-detail-content, .markdown-body) :is(ul, ol) {
+  list-style: revert;
+}
+
+:is(.tiptap-editor, .post-detail-content) hr {
+  border: none;
+  border-top: 1px solid var(--border-focus);
+  margin: 2em 0;
 }
 
 .post-detail-content p {
@@ -1350,6 +1519,33 @@ span[data-command-type="file"]::before { content: "F4CE"; }
 
 .post-detail-content li {
   margin: 0.25em 0;
+}
+
+/* A task: its box in front of its text. */
+:is(.tiptap-editor, .post-detail-content) ul[data-type='taskList'] {
+  padding-left: 0;
+}
+
+:is(.tiptap-editor, .post-detail-content) li[data-checked] {
+  display: flex;
+}
+
+:is(.tiptap-editor, .post-detail-content) li[data-checked] > label {
+  flex: none;
+  padding-right: 10px;
+}
+
+:is(.tiptap-editor, .post-detail-content) li[data-checked] > div {
+  flex: 1;
+  min-width: 0;
+}
+
+:is(.tiptap-editor, .post-detail-content) li[data-checked] input {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  vertical-align: middle;
+  accent-color: var(--accent);
 }
 
 .post-detail-content pre {
@@ -1638,27 +1834,10 @@ span[data-command-type="file"]::before { content: "F4CE"; }
   border: 1px solid var(--border-subtle);
   border-radius: 12px;
   padding: 20px;
-  animation: fadeInUp 300ms ease-out backwards;
 }
 
 .post-card:hover {
   border-color: var(--border-default);
-}
-
-.post-card:nth-child(1) {
-  animation-delay: 0ms;
-}
-
-.post-card:nth-child(2) {
-  animation-delay: 50ms;
-}
-
-.post-card:nth-child(3) {
-  animation-delay: 100ms;
-}
-
-.post-card:nth-child(4) {
-  animation-delay: 150ms;
 }
 
 .post-card-header {
@@ -1672,6 +1851,11 @@ span[data-command-type="file"]::before { content: "F4CE"; }
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
+}
+
+.post-author-info {
+  min-width: 0;
 }
 
 .post-avatar {
@@ -1702,6 +1886,7 @@ span[data-command-type="file"]::before { content: "F4CE"; }
 
 .post-meta-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   margin-top: 2px;
@@ -1723,6 +1908,7 @@ span[data-command-type="file"]::before { content: "F4CE"; }
 
 .post-card-actions {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 6px;
 }
@@ -1872,6 +2058,7 @@ span[data-command-type="file"]::before { content: "F4CE"; }
 }
 
 .posts-dropdown-content {
+  animation: slideDown var(--motion-base) var(--ease-out);
   background: var(--bg-elevated);
   border: 1px solid var(--border-default);
   border-radius: 10px;
@@ -2123,8 +2310,16 @@ span[data-command-type="file"]::before { content: "F4CE"; }
 }
 
 .sidebar-sheet {
-  animation: sheetSlideIn 250ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: sheetSlideIn var(--motion-slow) var(--ease-out);
   outline: none;
+}
+
+.sidebar-overlay[data-state='closed'] {
+  animation: overlayHide var(--motion-base) ease-in forwards;
+}
+
+.sidebar-sheet[data-state='closed'] {
+  animation: sheetSlideOut var(--motion-base) var(--ease-in) forwards;
 }
 
 .sidebar-sheet-header {
@@ -2187,22 +2382,32 @@ span[data-command-type="file"]::before { content: "F4CE"; }
   }
 }
 
-.page-filters-scroll {
-  overflow: visible;
+@keyframes sheetSlideOut {
+  from {
+    transform: translateX(0);
+  }
+
+  to {
+    transform: translateX(-100%);
+  }
 }
 
-.page-filters-scroll::-webkit-scrollbar {
-  display: none;
-}
-
-.page-filters {
-  display: flex;
-  gap: 8px;
-  width: max-content;
+.filter-group {
+  min-width: 0;
 }
 
 .filter-chip {
+  max-width: 100%;
   white-space: nowrap;
+}
+
+/* A long group name ends in "…". */
+.filter-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.filter-chip > span[aria-hidden] {
   flex-shrink: 0;
 }
 
@@ -2212,9 +2417,7 @@ span[data-command-type="file"]::before { content: "F4CE"; }
 
 .post-id-display,
 .post-hash,
-.post-token,
-[class*='hash'],
-[class*='token-display'] {
+.post-token {
   display: none !important;
 }
 
@@ -2224,16 +2427,6 @@ span[data-command-type="file"]::before { content: "F4CE"; }
 
 .toast-root {
   width: min(420px, calc(100vw - 32px));
-}
-
-.dialog-content-sheet {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  max-height: 85vh;
-  border-radius: 14px 14px 0 0;
-  animation: sheetUp 300ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes sheetUp {
@@ -2246,18 +2439,41 @@ span[data-command-type="file"]::before { content: "F4CE"; }
   }
 }
 
-/* Hide support bubbles / Next dev badge */
+@keyframes sheetDown {
+  from {
+    transform: translateY(0);
+  }
+
+  to {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes sheetInRight {
+  from {
+    transform: translateX(100%);
+  }
+
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes sheetOutRight {
+  from {
+    transform: translateX(0);
+  }
+
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* Hide the support bubble of embedded scripts and the Next dev badge. Name them exactly: `[class*='floating']` also hid the editor's table toolbar. */
 .intercom-launcher,
-[id*='launcher'],
-[class*='widget'],
 iframe[src*='intercom'],
-[class*='support-widget'],
-[class*='chat-bubble'],
-[class*='floating'],
-[class*='widget-btn'],
 [data-nextjs-dev-tools-button],
-button[aria-label*='Next.js'],
-div[style*='position: fixed'][style*='bottom'][style*='right'] {
+button[aria-label*='Next.js'] {
   display: none !important;
   visibility: hidden !important;
   pointer-events: none !important;
@@ -2341,8 +2557,10 @@ div[style*='position: fixed'][style*='bottom'][style*='right'] {
     top: auto !important;
   }
 
-  button,
-  a,
+  /* Tall enough for a finger. What is drawn to a shape is left out: a switch or the circle around today would turn into
+     an oval, and an event of the calendar would look longer than it is. */
+  button:where(:not([role='switch'], .post-category-badge)),
+  a:where(:not(.fc *)),
   [role='menuitem'],
   [role='option'],
   input,
@@ -2359,35 +2577,36 @@ div[style*='position: fixed'][style*='bottom'][style*='right'] {
     font-size: 14px;
   }
 
+  /* No wrapping: with it the filters would be as wide as the longest group name, not as the screen. */
   .posts-header {
-    flex-direction: column;
+    flex-flow: column nowrap;
     align-items: stretch;
     gap: 12px;
     margin-bottom: 16px;
   }
 
+  /* The title, its badges and the text beside them, in as many lines as they need. */
   .page-title-section {
     display: flex;
-    justify-content: space-between;
+    flex-wrap: wrap;
     align-items: center;
   }
 
-  .posts-actions {
-    width: 100%;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+  .page-title-row {
+    display: contents;
   }
 
-  .page-filters-scroll {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    margin: 0 -16px;
-    padding: 0 16px;
+  /* The filters fill each line together, the new post button has one of its own. */
+  .posts-actions > * {
+    flex: 1 1 auto;
+  }
+
+  .filter-group > .filter-chip {
+    width: 100%;
   }
 
   .filter-chip {
+    justify-content: center;
     border-radius: 20px;
     font-size: 12px;
     height: 34px;
@@ -2470,28 +2689,55 @@ div[style*='position: fixed'][style*='bottom'][style*='right'] {
     padding: 2px 6px;
   }
 
+  /* All the tools at once, in two rows of nine. In a single row that scrolls sideways most of them were out of sight. */
   .editor-toolbar {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    flex-wrap: nowrap;
-    padding: 6px 8px;
+    display: grid;
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    gap: 0;
+    padding: 4px;
   }
 
-  .editor-toolbar::-webkit-scrollbar {
-    display: none;
+  .toolbar-group {
+    display: contents;
   }
 
   .toolbar-btn {
-    width: 36px !important;
-    height: 36px !important;
-    min-width: 36px;
-    flex-shrink: 0;
+    width: 100%;
   }
 
   .toolbar-separator {
-    margin: 0 4px !important;
-    flex-shrink: 0;
+    display: none;
+  }
+
+  .table-floating-toolbar {
+    padding: 4px;
+  }
+
+  .table-toolbar-root {
+    display: flex;
+    gap: 0;
+  }
+
+  .table-toolbar-btn {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .table-toolbar-separator {
+    margin: 0 2px;
+  }
+
+  /* The bar above has the same two tools. Here they would lie on the text. */
+  .table-add-row-btn,
+  .table-add-col-btn {
+    display: none;
+  }
+
+  /* Squares that a finger can hit. The height that buttons get on phones would stretch them. */
+  .table-insert-cell {
+    width: 30px;
+    height: 30px;
+    min-height: 0;
   }
 
   .editor-content {
@@ -2526,10 +2772,6 @@ div[style*='position: fixed'][style*='bottom'][style*='right'] {
     display: flex;
   }
 
-  .page-filters-scroll {
-    overflow: visible;
-  }
-
   .filter-chip {
     border-radius: 8px;
   }
@@ -2549,6 +2791,7 @@ div[style*='position: fixed'][style*='bottom'][style*='right'] {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }

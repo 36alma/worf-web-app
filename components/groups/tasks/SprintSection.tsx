@@ -25,6 +25,8 @@ export interface SprintSectionProps {
   /** null = the plain Backlog block (no sprint). */
   sprint: Sprint | null;
   tasks: Task[];
+  /** The key of each task in the list around the section (see `ListMotion`), by task id. */
+  motionIds: ReadonlyMap<string, string>;
   permissions: SectionPermissions;
   onTaskClick: (task: Task) => void;
   onCreateTask: (sectionId: string, summary: string) => Promise<void> | void;
@@ -39,6 +41,7 @@ export default function SprintSection({
   sectionId,
   sprint,
   tasks,
+  motionIds,
   permissions,
   onTaskClick,
   onCreateTask,
@@ -147,7 +150,13 @@ export default function SprintSection({
               </EmptyState>
             ) : (
               tasks.map((task) => (
-                <BacklogItemRow key={task.id} task={task} permissions={permissions} onClick={() => onTaskClick(task)} />
+                <BacklogItemRow
+                  key={motionIds.get(task.id) ?? task.id}
+                  motionId={motionIds.get(task.id)}
+                  task={task}
+                  permissions={permissions}
+                  onClick={() => onTaskClick(task)}
+                />
               ))
             )}
           </SortableContext>

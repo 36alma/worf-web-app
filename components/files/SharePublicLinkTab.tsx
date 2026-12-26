@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import toast from 'react-hot-toast';
 import { Copy } from 'lucide-react';
@@ -13,36 +13,40 @@ import {
 } from '@/lib/api/files';
 import { translateFileApiError } from '@/lib/i18n/files';
 import { formatUploadedAt } from '@/lib/utils/formatFiles';
+import { stableKeys } from '@/lib/utils/stableKeys';
+import { useBusyKeys } from '@/hooks/useBusyKeys';
+import { useReloadable } from '@/hooks/useReloadable';
 import Button from '@/components/ui/Button';
+import ListMotion from '@/components/ui/ListMotion';
 
 export interface SharePublicLinkTabProps {
   fileId: string;
   isOwner: boolean;
 }
 
+const NO_LINKS: ShareLinkEntry[] = [];
+
 export default function SharePublicLinkTab({ fileId, isOwner }: SharePublicLinkTabProps) {
   const t = useTranslations('files');
   const locale = useLocale();
-  const [links, setLinks] = useState<ShareLinkEntry[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [permission, setPermission] = useState<ShareLinkPermission>('download');
   const [password, setPassword] = useState('');
   const [expiresAt, setExpiresAt] = useState('');
   const [isCreating, setIsCreating] = useState(false);
-  const [revokingId, setRevokingId] = useState<string | null>(null);
+  const { busyKeys, runBusy } = useBusyKeys();
   const [justCreated, setJustCreated] = useState<{ url: string } | null>(null);
 
-  const load = useCallback(() => {
-    setIsLoading(true);
-    listShareLinks(fileId)
-      .then((response) => setLinks(response.data.links))
-      .catch((error) => toast.error(translateFileApiError(t, error, 'errors.default')))
-      .finally(() => setIsLoading(false));
+  const load = useCallback(async () => {
+    try {
+      return (await listShareLinks(fileId)).data.links;
+    } catch (error) {
+      toast.error(translateFileApiError(t, error, 'errors.default'));
+      throw error;
+    }
   }, [fileId, t]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  const { data, isInitialLoading, reload } = useReloadable(load, fileId);
+  const links = data ?? NO_LINKS;
+  const keys = stableKeys(links, (link) => `${link.created_at}|${link.permission}`);
 
   const handleCreate = async () => {
     setIsCreating(true);
@@ -57,7 +61,7 @@ export default function SharePublicLinkTab({ fileId, isOwner }: SharePublicLinkT
       setJustCreated({ url });
       setPassword('');
       setExpiresAt('');
-      load();
+      await reload();
     } catch (error) {
       toast.error(translateFileApiError(t, error, 'errors.default'));
     } finally {
@@ -65,18 +69,16 @@ export default function SharePublicLinkTab({ fileId, isOwner }: SharePublicLinkT
     }
   };
 
-  const handleRevoke = async (linkId: string) => {
-    setRevokingId(linkId);
-    try {
-      await revokeShareLink(linkId);
-      toast.success(t('share.link.revokeSuccess'));
-      load();
-    } catch (error) {
-      toast.error(translateFileApiError(t, error, 'errors.default'));
-    } finally {
-      setRevokingId(null);
-    }
-  };
+  const handleRevoke = (linkId: string, key: string) =>
+    runBusy([key], async () => {
+      try {
+        await revokeShareLink(linkId);
+        toast.success(t('share.link.revokeSuccess'));
+        await reload();
+      } catch (error) {
+        toast.error(translateFileApiError(t, error, 'errors.default'));
+      }
+    });
 
   const copyToClipboard = async (url: string) => {
     try {
@@ -90,7 +92,7 @@ export default function SharePublicLinkTab({ fileId, isOwner }: SharePublicLinkT
   return (
     <div className="flex flex-col gap-4">
       {justCreated && (
-        <div className="rounded-lg border border-[var(--accent)] bg-[var(--accent-subtle)] p-3 text-sm">
+        <div key={justCreated.url} className="motion-rise-in rounded-lg border border-[var(--accent)] bg-[var(--accent-subtle)] p-3 text-sm">
           <p className="mb-2 font-medium text-[var(--text-primary)]">{t('share.link.oneTimeWarning')}</p>
           <div className="flex items-center gap-2">
             <input readOnly value={justCreated.url} className="flex-1 truncate rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-xs" />
@@ -121,14 +123,17 @@ export default function SharePublicLinkTab({ fileId, isOwner }: SharePublicLinkT
 
       <div>
         <p className="mb-2 text-xs font-medium uppercase tracking-wider text-[var(--text-tertiary)]">{t('share.link.existing')}</p>
-        {isLoading ? (
+        {isInitialLoading ? (
           <div className="h-6 w-full animate-pulse rounded-lg bg-[var(--bg-elevated)]" />
-        ) : links.length === 0 ? (
-          <p className="text-sm text-[var(--text-tertiary)]">{t('share.link.none')}</p>
         ) : (
-          <ul className="space-y-2">
-            {links.map((link) => (
-              <li key={link.link_id} className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] px-3 py-2 text-sm">
+          <ListMotion
+            as="ul"
+            ids={keys}
+            className="space-y-2"
+            whenEmpty={<p className="motion-fade-in text-sm text-[var(--text-tertiary)]">{t('share.link.none')}</p>}
+          >
+            {links.map((link, index) => (
+              <li key={keys[index]} data-motion-id={keys[index]} data-busy={busyKeys.has(keys[index]) || undefined} className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] px-3 py-2 text-sm">
                 <div className="min-w-0">
                   <p className="text-[var(--text-primary)]">
                     {link.permission === 'download' ? t('share.link.permissionDownload') : t('share.link.permissionView')}
@@ -139,12 +144,12 @@ export default function SharePublicLinkTab({ fileId, isOwner }: SharePublicLinkT
                     {link.last_accessed_at && ` · ${formatUploadedAt(link.last_accessed_at)}`}
                   </p>
                 </div>
-                <Button type="button" variant="ghost" size="sm" loading={revokingId === link.link_id} onClick={() => void handleRevoke(link.link_id)}>
+                <Button type="button" variant="ghost" size="sm" loading={busyKeys.has(keys[index])} onClick={() => void handleRevoke(link.link_id, keys[index])}>
                   {t('share.revokeButton')}
                 </Button>
               </li>
             ))}
-          </ul>
+          </ListMotion>
         )}
       </div>
     </div>

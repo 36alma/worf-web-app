@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import toast from 'react-hot-toast';
-import * as Tabs from '@radix-ui/react-tabs';
 import clsx from 'clsx';
 import { Eye, FileText, History, Pencil, Share2, Star } from 'lucide-react';
 import SideSheet from '@/components/ui/SideSheet';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import Button from '@/components/ui/Button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Tabs';
 import {
   getFileMetadata,
   requestDownload,
@@ -178,17 +178,17 @@ export default function FileDetailSheet({ fileId, onClose, onDeleted, onChanged,
   return (
     <>
       <SideSheet open={fileId !== null} title={t('detail.title')} onClose={onClose}>
-        <Tabs.Root value={activeTab} onValueChange={setActiveTab} className="flex h-full w-full flex-col">
-          <Tabs.List className="mb-6 mt-[-10px] flex border-b border-[var(--border-subtle)]">
-            <Tabs.Trigger value="metadata" className={clsx('flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold outline-none transition-all', activeTab === 'metadata' ? 'border-[var(--accent)] text-[var(--accent)]' : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]')}>
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="flex h-full w-full flex-col">
+          <TabsList variant="underline" className="mb-6 mt-[-10px]">
+            <TabsTrigger value="metadata">
               <FileText size={16} /> {t('detail.tabs.metadata')}
-            </Tabs.Trigger>
-            <Tabs.Trigger value="audit" className={clsx('flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold outline-none transition-all', activeTab === 'audit' ? 'border-[var(--accent)] text-[var(--accent)]' : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]')}>
+            </TabsTrigger>
+            <TabsTrigger value="audit">
               <History size={16} /> {t('detail.tabs.audit')}
-            </Tabs.Trigger>
-          </Tabs.List>
+            </TabsTrigger>
+          </TabsList>
 
-          <Tabs.Content value="metadata" className="flex flex-col gap-4 outline-none">
+          <TabsContent value="metadata" className="mt-0 flex flex-col gap-4 data-[state=inactive]:hidden">
             {isLoading || !metadata ? (
               <div className="space-y-2">
                 <div className="h-6 w-full animate-pulse rounded-lg bg-[var(--bg-elevated)]" />
@@ -249,9 +249,9 @@ export default function FileDetailSheet({ fileId, onClose, onDeleted, onChanged,
                 <Button type="button" variant="danger" onClick={() => setIsConfirmOpen(true)} disabled={fileId === null || isLoading}>{t('detail.delete')}</Button>
               )}
             </div>
-          </Tabs.Content>
+          </TabsContent>
 
-          <Tabs.Content value="audit" className="flex flex-col gap-4 outline-none">
+          <TabsContent value="audit" className="mt-0 flex flex-col gap-4 data-[state=inactive]:hidden">
             {isAuditLoading && auditItems.length === 0 ? (
               <div className="space-y-2">
                 <div className="h-6 w-full animate-pulse rounded-lg bg-[var(--bg-elevated)]" />
@@ -276,8 +276,8 @@ export default function FileDetailSheet({ fileId, onClose, onDeleted, onChanged,
             {auditItems.length < auditTotal && (
               <Button type="button" variant="secondary" size="sm" loading={isAuditLoading} onClick={() => loadAudit(auditOffset + AUDIT_PAGE_SIZE)}>{t('audit.loadMore')}</Button>
             )}
-          </Tabs.Content>
-        </Tabs.Root>
+          </TabsContent>
+        </Tabs>
       </SideSheet>
 
       {canManage && (

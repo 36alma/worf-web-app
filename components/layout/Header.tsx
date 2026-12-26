@@ -12,10 +12,10 @@ import {
 } from '@/components/ui/DropdownMenu';
 import Link from 'next/link';
 import {usePathname, useRouter} from 'next/navigation';
-import {useCallback, useMemo} from 'react';
+import {Fragment, useCallback, useMemo} from 'react';
 import {useLocale, useTranslations} from 'next-intl';
 import {logout} from '@/lib/api/auth';
-import {type NavKey} from '@/lib/permissions/access';
+import {buildCrumbs} from '@/lib/navigation/breadcrumb';
 import {usePermissionStore} from '@/lib/store/permissionStore';
 import {useUiStore} from '@/lib/store/uiStore';
 import {useAuthStore} from '@/lib/store/authStore';
@@ -23,8 +23,6 @@ import {useAuthStore} from '@/lib/store/authStore';
 export interface HeaderProps {
   className?: string;
 }
-
-const navKeys: NavKey[] = ['dashboard', 'groups', 'tasks', 'polls', 'calendar', 'posts', 'roles', 'permissions', 'admin', 'profile'];
 
 const BREADCRUMB_TITLE_MAX = 30;
 
@@ -38,7 +36,7 @@ export default function Header({className}: HeaderProps) {
   const navT = useTranslations('nav');
   const commonT = useTranslations('common');
   const authT = useTranslations('auth');
-  const postsT = useTranslations('posts');
+  const t = useTranslations();
   const {user, logout: resetAuth} = useAuthStore();
   const {clearPermissions} = usePermissionStore();
   const {toggleSidebar, selectedGroupName, pageTitle} = useUiStore();
@@ -55,36 +53,10 @@ export default function Header({className}: HeaderProps) {
     router.refresh();
   }, [clearPermissions, resetAuth, locale, router]);
 
-  const breadcrumb = useMemo(() => {
-    const segments = pathname.split('/').filter(Boolean).slice(1);
-    const current = segments.at(-1) ?? 'dashboard';
-    const parent = segments.at(-2) ?? '';
-    const grandparent = segments.at(-3) ?? '';
-
-    let parentLabel = parent === 'posts' ? postsT('title') : navKeys.find((key) => key === parent) ? navT(parent as NavKey) : '';
-    const parentHref = '/' + [locale, ...segments.slice(0, -1)].join('/');
-
-    let currentLabel = navKeys.find((key) => key === current) ? navT(current as NavKey) : current;
-    
-    // If we are at /groups/[groupId], display the group name instead of the raw ID
-    if (parent === 'groups') {
-      currentLabel = selectedGroupName || current;
-    }
-    
-    // If we are at /groups/[groupId]/[subRoute], display the group name as the parent instead of the raw ID
-    if (grandparent === 'groups') {
-      parentLabel = selectedGroupName || parent;
-    }
-
-    if (current === 'new' && parent === 'posts') currentLabel = postsT('createPost');
-    if (current === 'edit') currentLabel = postsT('edit.pageTitle');
-    if (parent === 'posts' && current !== 'new' && current !== 'edit') currentLabel = postsT('detail.title');
-    if (current === 'mcp-servers' && parent === 'profile') currentLabel = navT('mcp_servers');
-    // /groups/[groupId]/polls/[pollId]: the poll's question instead of the raw ID ("…" while it loads)
-    if (parent === 'polls') currentLabel = pageTitle ? shortenTitle(pageTitle) : '…';
-
-    return {parentLabel, currentLabel, parentHref};
-  }, [locale, pathname, navT, postsT, selectedGroupName, pageTitle]);
+  const crumbs = useMemo(
+    () => buildCrumbs(pathname, {groupName: selectedGroupName, pageTitle, t: (key) => t(key as never)}),
+    [pathname, selectedGroupName, pageTitle, t]
+  );
 
   return (
     <header className={`topbar ${className ?? ''}`}>
@@ -98,19 +70,20 @@ export default function Header({className}: HeaderProps) {
       </Link>
 
       <nav className="topbar-breadcrumb" aria-label="Breadcrumb">
-        <Link href={`/${locale}/dashboard`} className="hover:text-[var(--text-primary)]">
-          {navT('dashboard')}
-        </Link>
-        {breadcrumb.parentLabel ? (
-          <>
-            <ChevronRight size={14} strokeWidth={1.75} className="breadcrumb-sep" />
-            <Link href={breadcrumb.parentHref} className="hover:text-[var(--text-primary)]">
-              {breadcrumb.parentLabel}
-            </Link>
-          </>
-        ) : null}
-        <ChevronRight size={14} strokeWidth={1.75} className="breadcrumb-sep" />
-        <span className="breadcrumb-current">{breadcrumb.currentLabel}</span>
+        {[{label: navT('dashboard'), href: `/${locale}/dashboard`}, ...crumbs].map(({label, href}, index) => (
+          <Fragment key={href}>
+            {index > 0 && <ChevronRight size={14} strokeWidth={1.75} className="breadcrumb-sep" />}
+            {href === pathname ? (
+              <span className="breadcrumb-current" aria-current="page" title={label}>
+                {shortenTitle(label)}
+              </span>
+            ) : (
+              <Link href={href} className="hover:text-[var(--text-primary)]" title={label}>
+                {shortenTitle(label)}
+              </Link>
+            )}
+          </Fragment>
+        ))}
       </nav>
 
       <div className="topbar-spacer" />

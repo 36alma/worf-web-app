@@ -7,6 +7,7 @@ import toast from 'react-hot-toast';
 import {ArrowRight, CalendarPlus, FileUp, ListTodo, UserPlus, Zap, type LucideIcon} from 'lucide-react';
 import Card from '@/components/ui/Card';
 import Modal from '@/components/ui/Modal';
+import {useLingering} from '@/hooks/useLingering';
 import {useUserGroups} from '@/hooks/useUserGroups';
 import {useAuthStore} from '@/lib/store/authStore';
 import {cn} from '@/lib/utils/cn';
@@ -35,6 +36,7 @@ export default function QuickActionsCard() {
   /** The action waiting for the user to pick a group. */
   const [picking, setPicking] = useState<CreateAction | null>(null);
   const [flow, setFlow] = useState<{action: CreateAction; groupId: string} | null>(null);
+  const shownFlow = useLingering(flow);
 
   const start = (action: CreateAction) => {
     if (groups.length === 0) {
@@ -67,7 +69,7 @@ export default function QuickActionsCard() {
   );
 
   return (
-    <Card className="p-5">
+    <Card data-snow-catch className="p-4 sm:p-5">
       <div className="mb-4 flex items-center justify-between">
         <div className="flex items-center gap-2 text-section text-fg">
           <Zap size={16} strokeWidth={1.75} />
@@ -109,24 +111,34 @@ export default function QuickActionsCard() {
         </div>
       </Modal>
 
-      {flow?.action === 'task' && (
+      {shownFlow?.action === 'task' && (
         <TaskCreateFlow
-          key={flow.groupId}
-          groupId={flow.groupId}
+          key={shownFlow.groupId}
+          open={flow !== null}
+          groupId={shownFlow.groupId}
           onClose={closeFlow}
           onDone={() => refresh('tasks', 'summary', 'activity')}
         />
       )}
-      {flow?.action === 'event' && (
+      {shownFlow?.action === 'event' && (
         <EventCreateFlow
-          key={flow.groupId}
-          groupId={flow.groupId}
+          key={shownFlow.groupId}
+          open={flow !== null}
+          groupId={shownFlow.groupId}
           locale={calendarLocale}
           onClose={closeFlow}
           onDone={() => refresh('events', 'summary')}
         />
       )}
-      {flow?.action === 'post' && <PostCreateFlow key={flow.groupId} groupId={flow.groupId} onClose={closeFlow} onDone={() => undefined} />}
+      {shownFlow?.action === 'post' && (
+        <PostCreateFlow
+          key={shownFlow.groupId}
+          open={flow !== null}
+          groupId={shownFlow.groupId}
+          onClose={closeFlow}
+          onDone={() => undefined}
+        />
+      )}
     </Card>
   );
 }

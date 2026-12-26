@@ -1,12 +1,11 @@
 'use client';
 
-import {useCallback, useEffect, useState} from 'react';
-import {Users} from 'lucide-react';
+import {useCallback, useEffect, useState, type ReactNode} from 'react';
+import {UserPlus, Users} from 'lucide-react';
 import toast from 'react-hot-toast';
 import {useTranslations} from 'next-intl';
 import {
   addUserToGroup,
-  getGroupRoles,
   removeUserFromGroup,
   setGroupMemberRole
 } from '@/lib/api/groups';
@@ -14,10 +13,15 @@ import {getAdminGroupMembers, getAdminUserProfile, getAdminUsersNotInGroup} from
 import {hasPermissionRequirement} from '@/lib/permissions/access';
 import {usePermissionStore} from '@/lib/store/permissionStore';
 import Button from '@/components/ui/Button';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import DataTable from '@/components/ui/DataTable';
+import ListMotion from '@/components/ui/ListMotion';
 import Modal from '@/components/ui/Modal';
 import Skeleton from '@/components/ui/Skeleton';
+import {useBusyKeys} from '@/hooks/useBusyKeys';
+import {useReloadable} from '@/hooks/useReloadable';
 import GroupRolePickerModal from '@/components/groups/GroupRolePickerModal';
+import {stableKeys} from '@/lib/utils/stableKeys';
 
 type Raw = Record<string, unknown>;
 
@@ -27,8 +31,12 @@ type UserRow = {
   email: string;
   username: string;
   group_role_id?: string;
+  group_role_name?: string;
 };
 const PAGE_SIZE = 20;
+const NO_USERS: UserRow[] = [];
+
+const userKey = (user: UserRow) => user.email || user.full_name;
 
 const pickArray = (input: unknown): unknown[] => {
   if (Array.isArray(input)) return input;
@@ -59,25 +67,32 @@ const toUsers = (payload: unknown): UserRow[] =>
         full_name: String(row.full_name ?? row.fullname ?? row.name ?? email),
         email,
         username: String(row.username ?? email.split('@')[0] ?? ''),
-        group_role_id: row.group_role_id ? String(row.group_role_id) : undefined
+        group_role_id: row.group_role_id ? String(row.group_role_id) : undefined,
+        group_role_name: row.group_role_name ? String(row.group_role_name) : undefined
       };
     })
     .filter((u): u is UserRow => u !== null);
 
-const toRoles = (payload: unknown): {group_role_id: string; group_role_name: string}[] =>
-  pickArray(payload)
-    .map((item) => {
-      if (!item || typeof item !== 'object') return null;
-      const row = item as Raw;
-      const group_role_id = String(row.group_role_id ?? row.id ?? '');
-      if (!group_role_id) return null;
-      return {group_role_id, group_role_name: String(row.group_role_name ?? row.name ?? group_role_id)};
-    })
-    .filter((r): r is {group_role_id: string; group_role_name: string} => Boolean(r));
+/** Who a card is about; `children` is a further line under the e-mail address. */
+function Person({user, children}: {user: UserRow; children?: ReactNode}) {
+  return (
+    <>
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--accent-subtle)] text-sm font-medium text-[var(--accent)]">
+        {(user.full_name || user.email).charAt(0).toUpperCase()}
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium text-[var(--text-primary)]">{user.full_name || '—'}</p>
+        <p className="truncate text-xs text-[var(--text-secondary)]">{user.email || '—'}</p>
+        {children}
+      </div>
+    </>
+  );
+}
 
 export default function UserGroupRolesAssignment({groupId}: {groupId: string}) {
   const t = useTranslations('admin.userGroupRoles');
   const a = useTranslations('admin');
+  const tm = useTranslations('group_detail.members');
   const {systemPermissions, isSystemPermissionsLoaded} = usePermissionStore();
 
   const canAddMember =
@@ -88,36 +103,30 @@ export default function UserGroupRolesAssignment({groupId}: {groupId: string}) {
   const canManageRoles =
     isSystemPermissionsLoaded && hasPermissionRequirement(systemPermissions, {anyOf: ['group.admin.role.management']});
 
-  const [loading, setLoading] = useState(true);
-  const [members, setMembers] = useState<UserRow[]>([]);
   const [availableUsers, setAvailableUsers] = useState<UserRow[]>([]);
   const [availableUsersLoading, setAvailableUsersLoading] = useState(false);
-  const [availableUsersPage, setAvailableUsersPage] = useState(1);
+  /** 0 until the first page has been loaded. */
+  const [availableUsersPage, setAvailableUsersPage] = useState(0);
   const [availableUsersTotal, setAvailableUsersTotal] = useState(0);
   const [manageOpen, setManageOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const {busyKeys, runBusy} = useBusyKeys();
   const [rolePickerOpen, setRolePickerOpen] = useState(false);
   const [roleUser, setRoleUser] = useState<UserRow | null>(null);
-  const [roles, setRoles] = useState<{group_role_id: string; group_role_name: string}[]>([]);
-  const [editingUser, setEditingUser] = useState<UserRow | null>(null);
-  const [form, setForm] = useState({full_name: '', email: '', username: ''});
+  const [detailsUser, setDetailsUser] = useState<UserRow | null>(null);
+  const [userToRemove, setUserToRemove] = useState<UserRow | null>(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
-      const [membersRes, rolesRes] = await Promise.all([getAdminGroupMembers(groupId), getGroupRoles(groupId)]);
-      setMembers(toUsers(membersRes.data));
-      setRoles(toRoles(rolesRes.data));
-    } catch {
+      return toUsers((await getAdminGroupMembers(groupId)).data);
+    } catch (error) {
       toast.error(t('messages.loadError'));
-    } finally {
-      setLoading(false);
+      throw error;
     }
   }, [groupId, t]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const {data, isInitialLoading, reload} = useReloadable(load, groupId);
+  const members = data ?? NO_USERS;
+  const memberKeys = stableKeys(members, userKey);
+  const availableUserKeys = stableKeys(availableUsers, userKey);
 
   const loadAvailableUsers = useCallback(
     async (pageNumber: number) => {
@@ -155,114 +164,120 @@ export default function UserGroupRolesAssignment({groupId}: {groupId: string}) {
     void loadAvailableUsers(1);
   }, [loadAvailableUsers, manageOpen]);
 
-  const onAdd = async (userId: string) => {
-    try {
-      setBusy(true);
-      await addUserToGroup(groupId, userId);
-      toast.success(a('add_member_success'));
-      await load();
-      await loadAvailableUsers(availableUsersPage);
-    } catch {
-      toast.error(a('add_member_error'));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const onAdd = (user: UserRow) =>
+    runBusy([userKey(user)], async () => {
+      try {
+        await addUserToGroup(groupId, user.user_id);
+        toast.success(a('add_member_success'));
+        await Promise.all([reload(), loadAvailableUsers(availableUsersPage)]);
+      } catch {
+        toast.error(a('add_member_error'));
+      }
+    });
 
-  const onRemove = async (userId: string) => {
-    try {
-      setBusy(true);
-      await removeUserFromGroup(groupId, userId);
-      toast.success(a('remove_member_success'));
-      await load();
-    } catch {
-      toast.error(a('remove_member_error'));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const onRemove = (user: UserRow) =>
+    runBusy([userKey(user)], async () => {
+      try {
+        await removeUserFromGroup(groupId, user.user_id);
+        toast.success(a('remove_member_success'));
+        await reload();
+      } catch {
+        toast.error(a('remove_member_error'));
+      }
+    });
 
   const onSetRole = async (roleId: string | null) => {
     if (!roleUser) return;
-    try {
-      setBusy(true);
-      await setGroupMemberRole({
-        group_id: groupId,
-        user_id: roleUser.user_id,
-        current_group_role_id: roleUser.group_role_id ?? null,
-        next_group_role_id: roleId
-      });
-      toast.success(a('set_role_success'));
-      setRolePickerOpen(false);
-      setRoleUser(null);
-      await load();
-    } catch {
-      toast.error(a('set_role_error'));
-    } finally {
-      setBusy(false);
-    }
+    await runBusy([userKey(roleUser)], async () => {
+      try {
+        await setGroupMemberRole({
+          group_id: groupId,
+          user_id: roleUser.user_id,
+          current_group_role_id: roleUser.group_role_id ?? null,
+          next_group_role_id: roleId
+        });
+        toast.success(a('set_role_success'));
+        setRolePickerOpen(false);
+        setRoleUser(null);
+        await reload();
+      } catch {
+        toast.error(a('set_role_error'));
+      }
+    });
   };
 
-  const openEdit = async (user: UserRow) => {
-    setEditingUser(user);
+  const openDetails = async (user: UserRow) => {
+    setDetailsUser(user);
     try {
       const p = await getAdminUserProfile(user.user_id);
-      setForm({
+      const details = {
+        ...user,
         full_name: String(p?.full_name ?? user.full_name),
         email: String(p?.email ?? user.email),
         username: String(p?.username ?? user.username)
-      });
+      };
+      // By now the window may be closed, or show someone else.
+      setDetailsUser((shown) => (shown === user ? details : shown));
     } catch {
-      setForm({full_name: user.full_name, email: user.email, username: user.username});
+      // What the list knows about the user stays there.
     }
+  };
+
+  const roleNameOf = (user: UserRow) => user.group_role_name ?? a('no_role');
+
+  const memberActions = (user: UserRow, isCard: boolean) => {
+    const variant = isCard ? 'secondary' : 'ghost';
+    return (
+      <>
+        {canManageRoles && (
+          <Button
+            className={isCard ? 'max-sm:col-span-2' : 'p-2'}
+            variant={variant}
+            onClick={() => {
+              setRoleUser(user);
+              setRolePickerOpen(true);
+            }}
+          >
+            {a('set_role')}
+          </Button>
+        )}
+        <Button className={isCard ? undefined : 'p-2'} variant={variant} onClick={() => void openDetails(user)}>
+          {a('user_details')}
+        </Button>
+        <Button className={isCard ? undefined : 'p-2'} variant="danger" disabled={!canRemoveMember} onClick={() => setUserToRemove(user)}>
+          {a('remove_member')}
+        </Button>
+      </>
+    );
   };
 
   const memberColumns = [
     {key: 'full_name' as const, label: a('columns.full_name')},
-    {key: 'email' as const, label: a('columns.email')},
+    {key: 'email' as const, label: a('columns.email'), className: '[overflow-wrap:anywhere]'},
     {
       key: 'user_id' as const,
       label: a('columns.actions'),
-      render: (_: unknown, row: UserRow) => (
-        <div className="flex gap-2">
-          {canManageRoles && (
-            <Button
-              className="p-2"
-              variant="ghost"
-              onClick={() => {
-                setRoleUser(row);
-                setRolePickerOpen(true);
-              }}
-            >
-              {a('set_role')}
-            </Button>
-          )}
-          <Button className="p-2" variant="ghost" onClick={() => openEdit(row)}>
-            {a('edit')}
-          </Button>
-          <Button className="p-2" variant="danger" disabled={!canRemoveMember || busy} onClick={() => onRemove(row.user_id)}>
-            {a('remove_member')}
-          </Button>
-        </div>
-      )
+      render: (_: unknown, row: UserRow) => <div className="flex gap-2">{memberActions(row, false)}</div>
     }
   ];
 
   const addColumns = [
     {key: 'full_name' as const, label: a('columns.full_name')},
-    {key: 'email' as const, label: a('columns.email')},
+    {key: 'email' as const, label: a('columns.email'), className: '[overflow-wrap:anywhere]'},
     {
       key: 'user_id' as const,
       label: a('columns.actions'),
       render: (_: unknown, row: UserRow) => (
-        <Button className="p-2" disabled={!canAddMember || busy} onClick={() => onAdd(row.user_id)}>
+        <Button className="p-2" disabled={!canAddMember} onClick={() => void onAdd(row)}>
           {a('add_member')}
         </Button>
       )
     }
   ];
 
-  if (loading) {
+  const isRowBusy = (row: UserRow) => busyKeys.has(userKey(row));
+
+  if (isInitialLoading) {
     return (
       <div className="space-y-4">
         <Skeleton className="h-10 w-full" />
@@ -270,6 +285,33 @@ export default function UserGroupRolesAssignment({groupId}: {groupId: string}) {
       </div>
     );
   }
+
+  const noMembers = (
+    <div className="flex flex-col items-center gap-3 px-4 py-10">
+      <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[var(--bg-active)] text-[var(--text-tertiary)]">
+        <Users size={26} strokeWidth={1.5} />
+      </div>
+      <div className="text-center">
+        <p className="text-sm font-medium text-[var(--text-primary)]">{a('no_members')}</p>
+        <p className="mt-1 text-xs text-[var(--text-tertiary)]">{a('no_members_hint')}</p>
+      </div>
+      {canAddMember && (
+        <Button className="mt-1 px-4 py-2 text-sm" onClick={() => setManageOpen(true)}>
+          + {a('add_member')}
+        </Button>
+      )}
+    </div>
+  );
+
+  const noAvailableUsers = availableUsersLoading ? (
+    <Skeleton className="h-10 w-full" />
+  ) : (
+    <div className="flex flex-col items-center gap-2 py-8 text-center">
+      <Users size={32} strokeWidth={1.25} className="text-[var(--text-tertiary)]" />
+      <p className="text-sm font-medium text-[var(--text-primary)]">{a('no_available_users')}</p>
+      <p className="text-xs text-[var(--text-tertiary)]">{a('no_available_users_hint')}</p>
+    </div>
+  );
 
   return (
     <div className="space-y-4">
@@ -284,69 +326,104 @@ export default function UserGroupRolesAssignment({groupId}: {groupId: string}) {
         </Button>
       </div>
 
-      <DataTable
-        columns={memberColumns}
-        rows={members}
-        emptyState={
-          <div className="flex flex-col items-center gap-3 py-10">
-            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[var(--bg-active)] text-[var(--text-tertiary)]">
-              <Users size={26} strokeWidth={1.5} />
+      {/* ── Desktop: DataTable ── */}
+      <div className="hidden lg:block">
+        <DataTable columns={memberColumns} rows={members} rowKey={userKey} isRowBusy={isRowBusy} emptyState={noMembers} />
+      </div>
+
+      {/* ── Mobile/Tablet: Card list ── */}
+      <ListMotion
+        ids={memberKeys}
+        className="space-y-3 lg:hidden"
+        whenEmpty={<div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] lg:hidden">{noMembers}</div>}
+      >
+        {members.map((user, index) => (
+          <div
+            key={memberKeys[index]}
+            data-motion-id={memberKeys[index]}
+            data-busy={isRowBusy(user) || undefined}
+            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4"
+          >
+            <div className="flex items-start gap-3">
+              <Person user={user}>
+                <p className="mt-1.5 break-words text-xs text-[var(--text-secondary)]">
+                  <span className="text-[var(--text-tertiary)]">{a('columns.role')}:</span> {roleNameOf(user)}
+                </p>
+              </Person>
             </div>
-            <div className="text-center">
-              <p className="text-sm font-medium text-[var(--text-primary)]">No members yet</p>
-              <p className="mt-1 text-xs text-[var(--text-tertiary)]">
-                Add members to this group so they can collaborate together.
-              </p>
+            <div className="mt-3 grid grid-cols-2 gap-2 border-t border-[var(--border-subtle)] pt-3 sm:flex">
+              {memberActions(user, true)}
             </div>
-            {canAddMember && (
-              <Button className="mt-1 px-4 py-2 text-sm" onClick={() => setManageOpen(true)}>
-                + Add member
-              </Button>
-            )}
           </div>
-        }
-      />
+        ))}
+      </ListMotion>
 
       <Modal
         open={manageOpen}
         title={a('manage_members_title')}
-        badge={`${members.length} members`}
+        badge={a('members_count', {count: members.length})}
         onClose={() => setManageOpen(false)}
       >
         <div className="space-y-4">
-          <DataTable
-            columns={addColumns}
-            rows={availableUsers}
-            emptyState={
-              <div className="flex flex-col items-center gap-2 py-8 text-center">
-                <Users size={32} strokeWidth={1.25} className="text-[var(--text-tertiary)]" />
-                <p className="text-sm font-medium text-[var(--text-primary)]">No users available to add</p>
-                <p className="text-xs text-[var(--text-tertiary)]">
-                  All users are already members of this group.
-                </p>
-              </div>
-            }
-          />
+          <div>
+            <div className="hidden md:block">
+              <DataTable
+                columns={addColumns}
+                rows={availableUsers}
+                rowKey={userKey}
+                scope={String(availableUsersPage)}
+                isRowBusy={isRowBusy}
+                isReloading={availableUsersLoading}
+                emptyState={noAvailableUsers}
+              />
+            </div>
+            <ListMotion
+              ids={availableUserKeys}
+              scope={String(availableUsersPage)}
+              aria-busy={availableUsersLoading}
+              className="space-y-2 md:hidden"
+              whenEmpty={<div className="md:hidden">{noAvailableUsers}</div>}
+            >
+              {availableUsers.map((user, index) => (
+                <div
+                  key={availableUserKeys[index]}
+                  data-motion-id={availableUserKeys[index]}
+                  data-busy={isRowBusy(user) || undefined}
+                  className="flex items-center gap-3 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-3"
+                >
+                  <Person user={user} />
+                  <Button
+                    className="w-11 shrink-0 p-0"
+                    aria-label={a('add_member')}
+                    disabled={!canAddMember}
+                    onClick={() => void onAdd(user)}
+                  >
+                    <UserPlus size={18} strokeWidth={1.75} />
+                  </Button>
+                </div>
+              ))}
+            </ListMotion>
+          </div>
           {/* Pagination — Previous / page info centred / Next */}
-          <div className="flex items-center justify-between pt-1">
+          <div className="flex items-center justify-between gap-2 pt-1">
             <Button
-              className="px-3 py-1.5 text-sm"
+              className="px-2 py-1.5 text-sm sm:px-3"
               variant="ghost"
-              disabled={busy || availableUsersLoading || availableUsersPage <= 1}
+              disabled={availableUsersLoading || availableUsersPage <= 1}
               onClick={() => void loadAvailableUsers(availableUsersPage - 1)}
             >
-              ← Previous
+              ← {a('members_prev')}
             </Button>
-            <span className="text-xs text-[var(--text-tertiary)]">
-              Page {availableUsersPage} · {availableUsersTotal} total
+            <span className="text-center text-xs text-[var(--text-tertiary)]">
+              {a('members_page', {page: Math.max(1, availableUsersPage)})} · {a('members_total', {total: availableUsersTotal})}
             </span>
             <Button
-              className="px-3 py-1.5 text-sm"
+              className="px-2 py-1.5 text-sm sm:px-3"
               variant="ghost"
-              disabled={busy || availableUsersLoading || availableUsersPage * PAGE_SIZE >= availableUsersTotal}
+              disabled={availableUsersLoading || availableUsersPage * PAGE_SIZE >= availableUsersTotal}
               onClick={() => void loadAvailableUsers(availableUsersPage + 1)}
             >
-              Next →
+              {a('members_next')} →
             </Button>
           </div>
         </div>
@@ -360,39 +437,46 @@ export default function UserGroupRolesAssignment({groupId}: {groupId: string}) {
           setRoleUser(null);
         }}
         onSelect={onSetRole}
-        currentRoleId={roleUser?.group_role_id}
+        memberName={roleUser?.full_name}
+        currentRoleName={roleUser?.group_role_name}
       />
 
-      <Modal open={Boolean(editingUser)} title={a('edit_user_title')} onClose={() => setEditingUser(null)}>
-        <div className="space-y-4">
-          <input
-            className="w-full rounded-md border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2"
-            value={form.full_name}
-            onChange={(e) => setForm((p) => ({...p, full_name: e.target.value}))}
-            readOnly
-            placeholder={a('columns.full_name')}
-          />
-          <input
-            className="w-full rounded-md border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2"
-            value={form.email}
-            onChange={(e) => setForm((p) => ({...p, email: e.target.value}))}
-            readOnly
-            placeholder="E-mail"
-          />
-          <input
-            className="w-full rounded-md border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2"
-            value={form.username}
-            onChange={(e) => setForm((p) => ({...p, username: e.target.value}))}
-            readOnly
-            placeholder={a('columns.username')}
-          />
-          <div className="flex justify-end gap-2">
-            <Button className="p-2" variant="ghost" onClick={() => setEditingUser(null)}>
-              {a('cancel')}
-            </Button>
+      {/* Only for reading, so the data are texts with their names, not the fields of a form. */}
+      <Modal
+        open={Boolean(detailsUser)}
+        title={a('user_details_title')}
+        onClose={() => setDetailsUser(null)}
+        footer={
+          <div className="flex justify-end">
+            <Button onClick={() => setDetailsUser(null)}>{a('close')}</Button>
           </div>
-        </div>
+        }
+      >
+        {detailsUser && (
+          <dl className="divide-y divide-[var(--border-hover)]">
+            {[
+              [a('columns.full_name'), detailsUser.full_name],
+              [a('columns.email'), detailsUser.email],
+              [a('columns.username'), detailsUser.username],
+              [a('columns.role'), roleNameOf(detailsUser)]
+            ].map(([label, value]) => (
+              <div key={label} className="py-3 first:pt-0 last:pb-0 sm:flex sm:gap-4">
+                <dt className="text-xs text-[var(--text-secondary)] sm:w-40 sm:shrink-0 sm:text-sm">{label}</dt>
+                <dd className="mt-0.5 min-w-0 break-words text-sm text-[var(--text-primary)] sm:mt-0">{value || '—'}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(userToRemove)}
+        title={tm('remove_title')}
+        message={tm('remove_confirm_message', {name: userToRemove?.full_name ?? ''})}
+        confirmLabel={tm('remove_confirm_button')}
+        onCancel={() => setUserToRemove(null)}
+        onConfirm={() => userToRemove && void onRemove(userToRemove)}
+      />
     </div>
   );
 }

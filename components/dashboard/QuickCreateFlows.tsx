@@ -20,6 +20,8 @@ import {getGroupCalendars} from '@/lib/api/calendar';
  * module's own modal — the same one the group's page uses.
  */
 export interface QuickFlowProps {
+  /** Turns false when the flow ends; it stays mounted for a moment so that its window can close with an animation. */
+  open: boolean;
   groupId: string;
   onClose: () => void;
   /** Something was created — the dashboard refreshes what it may have changed. */
@@ -51,7 +53,7 @@ function useDenied(denied: boolean, onClose: () => void) {
   }, [denied]);
 }
 
-export function TaskCreateFlow({groupId, onClose, onDone}: QuickFlowProps) {
+export function TaskCreateFlow({open, groupId, onClose, onDone}: QuickFlowProps) {
   const ctx = useGroupContext(groupId);
   // The form resets itself whenever the member list changes, which would wipe what was typed — so it waits for it.
   const ready = !ctx.loading && !ctx.groupUsersLoading;
@@ -62,7 +64,7 @@ export function TaskCreateFlow({groupId, onClose, onDone}: QuickFlowProps) {
   if (!allowed) return null;
   return (
     <TaskFormModal
-      open
+      open={open}
       groupId={groupId}
       groupUsers={ctx.groupUsers}
       sprints={ctx.sprints}
@@ -72,7 +74,7 @@ export function TaskCreateFlow({groupId, onClose, onDone}: QuickFlowProps) {
   );
 }
 
-export function EventCreateFlow({groupId, locale, onClose, onDone}: QuickFlowProps & {locale: SupportedLocale}) {
+export function EventCreateFlow({open, groupId, locale, onClose, onDone}: QuickFlowProps & {locale: SupportedLocale}) {
   const t = useTranslations('dashboard.quick');
   const ctx = useGroupContext(groupId, {users: false, sprints: false});
   const copy = useMemo(() => getCalendarCopy(locale), [locale]);
@@ -115,7 +117,7 @@ export function EventCreateFlow({groupId, locale, onClose, onDone}: QuickFlowPro
   if (!allowed || !calendars) return null;
   return (
     <EventFormModal
-      open
+      open={open}
       mode="create"
       copy={copy}
       locale={locale}
@@ -137,7 +139,7 @@ export function EventCreateFlow({groupId, locale, onClose, onDone}: QuickFlowPro
   );
 }
 
-export function PostCreateFlow({groupId, onClose}: QuickFlowProps) {
+export function PostCreateFlow({open, groupId, onClose}: QuickFlowProps) {
   const ctx = useGroupContext(groupId, {users: false, sprints: false});
   const allowed = ctx.hasPermission('group.post.create');
   useDenied(!ctx.loading && !allowed, onClose);
@@ -145,5 +147,5 @@ export function PostCreateFlow({groupId, onClose}: QuickFlowProps) {
   if (ctx.loading) return <Preparing />;
   if (!allowed) return null;
   // Posts feed neither the summary nor the activity list, so nothing on the dashboard needs a refetch.
-  return <PostFormModal open mode="create" groupId={groupId} onClose={onClose} />;
+  return <PostFormModal open={open} mode="create" groupId={groupId} onClose={onClose} />;
 }

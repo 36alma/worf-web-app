@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useCallback, useState, useMemo } from 'react';
 import { useTranslations } from 'next-intl';
 import { 
   Lock, 
@@ -28,9 +28,13 @@ import {
 import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import ListMotion from '@/components/ui/ListMotion';
 import SideSheet from '@/components/ui/SideSheet';
 import FieldError from '@/components/ui/FieldError';
+import {useBusyKeys} from '@/hooks/useBusyKeys';
 import {useFieldValidation} from '@/hooks/useFieldValidation';
+import {useReloadable} from '@/hooks/useReloadable';
+import {stableKeys} from '@/lib/utils/stableKeys';
 import {requiredText, optionalText} from '@/lib/validation';
 import toast from 'react-hot-toast';
 
@@ -74,12 +78,13 @@ const categorizePermissions = (permissions: any[]) => {
     }));
 };
 
+const NO_ROLES: any[] = [];
+
+const roleKey = (role: any): string => role.group_role_name || role.name;
+
 export function GroupRolesTab() {
   const t = useTranslations('group_detail.roles');
   const { groupId, hasPermission } = useGroupPermission();
-
-  const [roles, setRoles] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
 
   // Modal: Create & Edit
   const [isRoleModalOpen, setIsRoleModalOpen] = useState(false);
@@ -92,7 +97,7 @@ export function GroupRolesTab() {
 
   // Delete
   const [roleToDelete, setRoleToDelete] = useState<any | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
+  const { busyKeys, runBusy } = useBusyKeys();
 
   // Permissions Settings Sheet
   const [isPermsSheetOpen, setIsPermsSheetOpen] = useState(false);
@@ -113,29 +118,22 @@ export function GroupRolesTab() {
   const canGetPerms = hasPermission('group.permission.get.all');
   const canSetPerms = hasPermission('group.role.permission.set.fixed');
 
-  const fetchRoles = async () => {
-    if (!canGetRoles) {
-      setIsLoading(false);
-      return;
-    }
+  const loadRoles = useCallback(async (): Promise<any[]> => {
+    if (!canGetRoles) return NO_ROLES;
     try {
-      setIsLoading(true);
       const res = await getGroupRolesNonAdmin(groupId);
-      const data = Array.isArray(res.data) 
-        ? res.data 
+      return Array.isArray(res.data)
+        ? res.data
         : res.data?.group_roles || res.data?.roles || res.data?.data || [];
-      setRoles(data);
     } catch (err) {
       console.error('Failed to fetch roles', err);
-    } finally {
-      setIsLoading(false);
+      toast.error(t('error'));
+      throw err;
     }
-  };
-
-  useEffect(() => {
-    fetchRoles();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groupId, canGetRoles]);
+  }, [groupId, canGetRoles, t]);
+  const { data, isInitialLoading, reload } = useReloadable(loadRoles, `${groupId}|${canGetRoles}`);
+  const roles = data ?? NO_ROLES;
+  const roleKeys = stableKeys(roles, roleKey);
 
   // Load permissions when sheet opens
   const fetchAllPermissions = async () => {
@@ -203,7 +201,7 @@ export function GroupRolesTab() {
         toast.success(t('success_create'));
       }
       setIsRoleModalOpen(false);
-      fetchRoles();
+      await reload();
     } catch (err) {
       console.error(err);
       toast.error(t('error'));
@@ -212,21 +210,18 @@ export function GroupRolesTab() {
     }
   };
 
-  const handleDeleteRole = async () => {
-    if (!roleToDelete) return;
-    try {
-      setIsDeleting(true);
-      await deleteGroupRoleNonAdmin(groupId, roleToDelete.group_role_id || roleToDelete.id);
-      toast.success(t('success_delete'));
-      setRoleToDelete(null);
-      fetchRoles();
-    } catch (err) {
-      console.error(err);
-      toast.error(t('error'));
-    } finally {
-      setIsDeleting(false);
-    }
-  };
+  const handleDeleteRole = () =>
+    roleToDelete &&
+    runBusy([roleKey(roleToDelete)], async () => {
+      try {
+        await deleteGroupRoleNonAdmin(groupId, roleToDelete.group_role_id || roleToDelete.id);
+        toast.success(t('success_delete'));
+        await reload();
+      } catch (err) {
+        console.error(err);
+        toast.error(t('error'));
+      }
+    });
 
   const togglePermission = (permId: string, checked: boolean) => {
     const next = new Set(selectedPermIds);
@@ -255,7 +250,7 @@ export function GroupRolesTab() {
       });
       toast.success(t('success_perms'));
       setIsPermsSheetOpen(false);
-      fetchRoles();
+      await reload();
     } catch (err) {
       console.error(err);
       toast.error(t('error'));
@@ -282,7 +277,7 @@ export function GroupRolesTab() {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-lg font-medium text-white mb-1">{t('title')}</h2>
           <p className="text-sm text-fg-secondary">{t('description')}</p>
@@ -298,19 +293,25 @@ export function GroupRolesTab() {
         )}
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-border bg-surface-input">
-        <table className="min-w-full text-left text-sm">
-          <thead className="border-b border-border bg-surface-2">
+      {/* Another key once loaded: the roles that were there already are not new. */}
+      <ListMotion
+        key={isInitialLoading ? 'loading' : 'roles'}
+        ids={roleKeys}
+        className="overflow-hidden rounded-xl border border-border bg-surface-input"
+      >
+        {/* Below `xl` there is no room for the columns: the description is under the name instead. */}
+        <table className="min-w-full text-left text-sm max-xl:block">
+          <thead className="border-b border-border bg-surface-2 max-xl:hidden">
             <tr>
               <th className="px-6 py-4 font-medium text-fg-secondary">{t('table_name')}</th>
-              <th className="px-6 py-4 font-medium text-fg-secondary hidden sm:table-cell">{t('table_desc')}</th>
+              <th className="px-6 py-4 font-medium text-fg-secondary">{t('table_desc')}</th>
               {(canModify || canDelete || canSetPerms) && <th className="px-6 py-4 text-right">{t('table_actions')}</th>}
             </tr>
           </thead>
-          <tbody className="divide-y divide-white/5">
-            {isLoading ? (
-              <tr>
-                <td colSpan={3} className="px-6 py-12 text-center text-fg-muted">
+          <tbody className="divide-y divide-white/5 max-xl:block">
+            {isInitialLoading ? (
+              <tr className="max-xl:block">
+                <td colSpan={3} className="px-6 py-12 text-center text-fg-muted max-xl:block">
                   <div className="flex justify-center items-center gap-2">
                     <div className="w-4 h-4 rounded-full border-2 border-accent border-t-transparent animate-spin" />
                     {t('loading')}
@@ -318,22 +319,26 @@ export function GroupRolesTab() {
                 </td>
               </tr>
             ) : roles.length === 0 ? (
-              <tr>
-                <td colSpan={3} className="px-6 py-12 text-center text-fg-muted">
+              <tr className="max-xl:block">
+                <td colSpan={3} className="px-6 py-12 text-center text-fg-muted max-xl:block">
                   {t('empty')}
                 </td>
               </tr>
             ) : (
               roles.map((role, i) => (
-                <tr key={role.group_role_id || role.id || i} className="hover:bg-surface-hover transition-colors">
-                  <td className="px-6 py-4 text-white font-medium">
+                <tr
+                  key={roleKeys[i]}
+                  data-motion-id={roleKeys[i]}
+                  data-busy={busyKeys.has(roleKey(role)) || undefined}
+                  className="hover:bg-surface-hover transition-colors max-xl:grid max-xl:grid-cols-1 max-xl:gap-x-3 max-xl:p-4 sm:max-xl:grid-cols-[minmax(0,1fr)_auto]">
+                  <td className="break-words px-6 py-4 text-white font-medium max-xl:min-w-0 max-xl:p-0">
                     {role.group_role_name || role.name}
                   </td>
-                  <td className="px-6 py-4 text-fg-secondary hidden sm:table-cell">
-                    {role.group_role_description || role.description || '-'}
+                  <td className="break-words px-6 py-4 text-fg-secondary max-xl:min-w-0 max-xl:p-0 max-xl:pt-1 sm:max-xl:col-start-1">
+                    {role.group_role_description || role.description || <span className="max-xl:hidden">-</span>}
                   </td>
                   {(canModify || canDelete || canSetPerms) && (
-                    <td className="px-6 py-4 text-right">
+                    <td className="px-6 py-4 text-right max-xl:p-0 max-xl:pt-2 sm:max-xl:col-start-2 sm:max-xl:row-span-2 sm:max-xl:row-start-1 sm:max-xl:self-center sm:max-xl:pt-0">
                       <div className="flex items-center justify-end gap-1">
                         {canSetPerms && (
                           <button
@@ -370,7 +375,7 @@ export function GroupRolesTab() {
             )}
           </tbody>
         </table>
-      </div>
+      </ListMotion>
 
       {(canCreate || canModify) && (
         <Modal
@@ -441,10 +446,10 @@ export function GroupRolesTab() {
           open={!!roleToDelete}
           title={t('delete_title')}
           message={t('delete_confirm', { name: roleToDelete?.group_role_name || roleToDelete?.name })}
-          cancelLabel="Mégse"
-          confirmLabel={isDeleting ? t('deleting') : t('delete_button')}
+          cancelLabel={t('cancel')}
+          confirmLabel={t('delete_button')}
           onCancel={() => setRoleToDelete(null)}
-          onConfirm={handleDeleteRole}
+          onConfirm={() => void handleDeleteRole()}
         />
       )}
 
@@ -453,102 +458,97 @@ export function GroupRolesTab() {
           open={isPermsSheetOpen}
           title={t('permissions_title', { name: roleForPerms?.group_role_name || roleForPerms?.name })}
           onClose={() => setIsPermsSheetOpen(false)}
+          footer={
+            <Button
+              onClick={handleSavePermissions}
+              className="w-full justify-center p-3 bg-accent hover:bg-accent-hover text-white border-none disabled:opacity-50"
+              disabled={isLoadingPerms || isSavingPerms}
+            >
+              {isSavingPerms ? t('permissions_saving') : t('permissions_save')}
+            </Button>
+          }
         >
-          <div className="flex flex-col h-full -mx-5 px-5">
-            <div className="flex-1 overflow-y-auto pb-6">
-              <div className="relative my-4">
-                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted" />
-                <input
-                  type="text"
-                  placeholder={t('permissions_search')}
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full bg-surface-input border border-border rounded-lg pl-10 pr-4 py-2 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 transition-all"
-                />
-              </div>
-
-              {isLoadingPerms ? (
-                <div className="py-10 text-center text-fg-muted flex flex-col items-center justify-center gap-3">
-                  <div className="w-6 h-6 rounded-full border-2 border-accent border-t-transparent animate-spin" />
-                  {t('loading')}
-                </div>
-              ) : categorizedPermissions.length === 0 ? (
-                <div className="py-10 text-center text-fg-muted">{t('permissions_none')}</div>
-              ) : (
-                <div className="space-y-4 mt-2">
-                  {categorizedPermissions.map((category) => {
-                    const isExpanded = expandedCategories.has(category.key);
-                    const CategoryIcon = category.icon;
-                    const selectedInCat = category.permissions.filter(p => selectedPermIds.has(p.group_permission_id || p.id)).length;
-
-                    return (
-                      <div key={category.key} className="border border-border rounded-xl overflow-hidden bg-surface-2">
-                        <button
-                          onClick={() => toggleCategory(category.key)}
-                          className="w-full flex items-center justify-between p-4 hover:bg-surface-hover transition-colors"
-                        >
-                          <div className="flex items-center gap-3">
-                            {isExpanded ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
-                            <CategoryIcon size={18} className="text-accent" />
-                            <span className="font-medium text-sm text-white">{t(`categories.${category.key}` as any)}</span>
-                          </div>
-                          <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-surface-2 text-fg-secondary">
-                            {selectedInCat}/{category.permissions.length}
-                          </span>
-                        </button>
-
-                        {isExpanded && (
-                          <div className="p-3 pt-0 space-y-2 border-t border-border bg-surface-input/50">
-                            {category.permissions.map((perm) => {
-                              const permId = perm.group_permission_id || perm.id || perm.name;
-                              const isChecked = selectedPermIds.has(permId);
-                              return (
-                                <button
-                                  key={permId}
-                                  onClick={() => togglePermission(permId, !isChecked)}
-                                  className={`w-full flex items-start justify-between p-3 rounded-lg border transition-all ${
-                                    isChecked 
-                                      ? 'border-accent/50 bg-accent/5' 
-                                      : 'border-border bg-surface-input/30 hover:border-border'
-                                  }`}
-                                >
-                                  <div className="flex flex-col text-left pr-4">
-                                    <span className={`text-xs font-medium ${isChecked ? 'text-accent' : 'text-white'}`}>
-                                      {perm.group_permission_name || perm.label || perm.name}
-                                    </span>
-                                    {(perm.group_permission_description || perm.description) && (
-                                      <span className="text-[10px] text-fg-muted mt-1 line-clamp-2">
-                                        {perm.group_permission_description || perm.description}
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div className={`mt-0.5 flex-shrink-0 w-4 h-4 rounded border flex items-center justify-center transition-colors ${
-                                    isChecked ? 'bg-accent border-accent' : 'border-border-strong'
-                                  }`}>
-                                    {isChecked && <Check size={10} className="text-white font-medium" />}
-                                  </div>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            <div className="sticky bottom-0 pt-4 pb-2 border-t border-border bg-[#1a1a1a]">
-              <Button 
-                onClick={handleSavePermissions} 
-                className="w-full justify-center p-3 bg-accent hover:bg-accent-hover text-white border-none disabled:opacity-50" 
-                disabled={isLoadingPerms || isSavingPerms}
-              >
-                {isSavingPerms ? t('permissions_saving') : t('permissions_save')}
-              </Button>
-            </div>
+          <div className="relative mb-4">
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted" />
+            <input
+              type="text"
+              placeholder={t('permissions_search')}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-surface-input border border-border rounded-lg pl-10 pr-4 py-2 text-sm text-fg placeholder:text-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 transition-all"
+            />
           </div>
+
+          {isLoadingPerms ? (
+            <div className="py-10 text-center text-fg-muted flex flex-col items-center justify-center gap-3">
+              <div className="w-6 h-6 rounded-full border-2 border-accent border-t-transparent animate-spin" />
+              {t('loading')}
+            </div>
+          ) : categorizedPermissions.length === 0 ? (
+            <div className="py-10 text-center text-fg-muted">{t('permissions_none')}</div>
+          ) : (
+            <div className="space-y-4 mt-2">
+              {categorizedPermissions.map((category) => {
+                const isExpanded = expandedCategories.has(category.key);
+                const CategoryIcon = category.icon;
+                const selectedInCat = category.permissions.filter(p => selectedPermIds.has(p.group_permission_id || p.id)).length;
+
+                return (
+                  <div key={category.key} className="border border-border rounded-xl overflow-hidden bg-surface-2">
+                    <button
+                      onClick={() => toggleCategory(category.key)}
+                      className="w-full flex items-center justify-between p-4 hover:bg-surface-hover transition-colors"
+                    >
+                      <div className="flex items-center gap-3">
+                        {isExpanded ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+                        <CategoryIcon size={18} className="text-accent" />
+                        <span className="font-medium text-sm text-white">{t(`categories.${category.key}` as any)}</span>
+                      </div>
+                      <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-surface-2 text-fg-secondary">
+                        {selectedInCat}/{category.permissions.length}
+                      </span>
+                    </button>
+
+                    {isExpanded && (
+                      <div className="p-3 space-y-2 border-t border-border bg-surface-input/50">
+                        {category.permissions.map((perm) => {
+                          const permId = perm.group_permission_id || perm.id || perm.name;
+                          const isChecked = selectedPermIds.has(permId);
+                          return (
+                            <button
+                              key={permId}
+                              onClick={() => togglePermission(permId, !isChecked)}
+                              className={`w-full flex items-start justify-between p-3 rounded-lg border transition-all ${
+                                isChecked 
+                                  ? 'border-accent/50 bg-accent/5' 
+                                  : 'border-border bg-surface-input/30 hover:border-border'
+                              }`}
+                            >
+                              <div className="flex min-w-0 flex-col break-words text-left pr-4">
+                                <span className={`text-xs font-medium ${isChecked ? 'text-accent' : 'text-white'}`}>
+                                  {perm.group_permission_name || perm.label || perm.name}
+                                </span>
+                                {(perm.group_permission_description || perm.description) && (
+                                  <span className="text-[10px] text-fg-muted mt-1 line-clamp-2">
+                                    {perm.group_permission_description || perm.description}
+                                  </span>
+                                )}
+                              </div>
+                              <div className={`mt-0.5 flex-shrink-0 w-4 h-4 rounded border flex items-center justify-center transition-colors ${
+                                isChecked ? 'bg-accent border-accent' : 'border-border-strong'
+                              }`}>
+                                {isChecked && <Check size={10} className="text-white font-medium" />}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </SideSheet>
       )}
     </div>

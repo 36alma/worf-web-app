@@ -13,11 +13,15 @@ import GroupPostReviewSetting from '@/components/posts/GroupPostReviewSetting';
 import Modal from '@/components/ui/Modal';
 import FieldError from '@/components/ui/FieldError';
 import { requiredText, optionalText } from '@/lib/validation';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { useRouter } from 'next/navigation';
+import { notifyGroupsChanged } from '@/hooks/useUserGroups';
 import clsx from 'clsx';
 
 interface GroupGeneralTabProps {
   groupData?: any;
+  /** Loads the group again; the form then shows what the server has stored. */
+  onSaved?: () => Promise<void>;
 }
 
 interface FormData {
@@ -25,10 +29,12 @@ interface FormData {
   description: string;
 }
 
-export function GroupGeneralTab({ groupData }: GroupGeneralTabProps) {
+export function GroupGeneralTab({ groupData, onSaved }: GroupGeneralTabProps) {
   const t = useTranslations('group_detail.general');
   const tv = useTranslations('validation');
   const { groupId, hasPermission } = useGroupPermission();
+  const locale = useLocale();
+  const router = useRouter();
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
@@ -79,12 +85,8 @@ export function GroupGeneralTab({ groupData }: GroupGeneralTabProps) {
         description: data.description.trim() || undefined,
       });
       toast.success(t('save_success'));
-      // We don't necessarily need a reload if we want a SPA feel, 
-      // but the prompt implies updating the header etc. 
-      // Refreshing the page is the simplest way to ensure all components get the new data.
-      setTimeout(() => {
-        window.location.reload();
-      }, 1000);
+      notifyGroupsChanged();
+      await onSaved?.();
     } catch (err) {
       console.error(err);
       toast.error(t('error'));
@@ -107,11 +109,12 @@ export function GroupGeneralTab({ groupData }: GroupGeneralTabProps) {
       setIsDeleting(true);
       await deleteGroup(groupId);
       toast.success(t('delete_success'));
-      window.location.href = '/groups'; // Redirect to groups list
+      notifyGroupsChanged();
+      // The window stays busy until the list of groups takes the place of this page.
+      router.push(`/${locale}/groups`);
     } catch (err) {
       console.error(err);
       toast.error(t('error'));
-    } finally {
       setIsDeleting(false);
     }
   };
@@ -119,7 +122,7 @@ export function GroupGeneralTab({ groupData }: GroupGeneralTabProps) {
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
       {/* Alapadatok */}
-      <section className="space-y-6 bg-[#1a1a1a]/40 border border-border rounded-lg p-6">
+      <section className="space-y-6 bg-[#1a1a1a]/40 border border-border rounded-lg p-4 sm:p-6">
         <div>
           <h2 className="text-xl font-medium text-white mb-1 flex items-center gap-2">
             <span className="w-1.5 h-6 bg-accent rounded-full" />
@@ -211,8 +214,8 @@ export function GroupGeneralTab({ groupData }: GroupGeneralTabProps) {
       {/* Veszélyzóna */}
       {canDelete && (
         <section className="space-y-4 pt-8">
-          <div className="border border-danger/20 bg-danger/5 rounded-lg p-6">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+          <div className="border border-danger/20 bg-danger/5 rounded-lg p-4 sm:p-6">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 sm:gap-6">
               <div className="space-y-1">
                 <h2 className="text-lg font-medium text-danger flex items-center gap-2">
                   <AlertTriangle size={20} />
@@ -255,7 +258,7 @@ export function GroupGeneralTab({ groupData }: GroupGeneralTabProps) {
             </div>
             
             <div className="space-y-3">
-              <label htmlFor="confirmName" className="text-sm text-fg-secondary block px-1">
+              <label htmlFor="confirmName" className="text-sm text-fg-secondary block break-words px-1">
                 {t('delete_modal_prompt', { name: originalName })}
               </label>
               <input
@@ -270,7 +273,7 @@ export function GroupGeneralTab({ groupData }: GroupGeneralTabProps) {
               />
             </div>
 
-            <div className="flex justify-end gap-3 pt-2">
+            <div className="flex flex-wrap justify-end gap-3 pt-2">
               <Button 
                 onClick={() => {
                   setIsDeleteModalOpen(false);

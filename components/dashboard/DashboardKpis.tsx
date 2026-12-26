@@ -4,6 +4,7 @@ import Link from 'next/link';
 import {useLocale, useTranslations} from 'next-intl';
 import {CalendarDays, CheckSquare, Users, type LucideIcon} from 'lucide-react';
 import Card from '@/components/ui/Card';
+import PopOnChange from '@/components/ui/PopOnChange';
 import Skeleton from '@/components/ui/Skeleton';
 import {describeDay} from '@/lib/utils/dashboardDates';
 import {cn} from '@/lib/utils/cn';
@@ -77,7 +78,7 @@ export default function DashboardKpis() {
   ];
 
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-3 lg:gap-4">
       {cards.map((card) => {
         const Icon = card.icon;
         return (
@@ -86,9 +87,10 @@ export default function DashboardKpis() {
             href={card.href}
             className="block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
           >
-            <Card interactive className="p-5">
-              <div className="mb-4 flex items-center gap-2.5">
-                <div className={`inline-flex size-9 items-center justify-center rounded-md ${card.iconClass}`}>
+            {/* Below each other: icon, texts and number in one line. Side by side: the number under the label. */}
+            <Card data-snow-catch interactive className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 p-4 lg:block lg:p-5">
+              <div className="contents lg:mb-4 lg:flex lg:items-center lg:gap-2.5">
+                <div className={`row-span-2 inline-flex size-9 items-center justify-center rounded-md ${card.iconClass}`}>
                   <Icon size={18} strokeWidth={1.75} />
                 </div>
                 <span className="text-[13px] text-fg-secondary">{card.label}</span>
@@ -96,18 +98,20 @@ export default function DashboardKpis() {
               {card.value === null ? (
                 summaryLoading && !summaryFailed ? (
                   <>
-                    <Skeleton className="mb-2 h-7 w-12" />
+                    <Skeleton className="row-span-2 h-7 w-12 lg:mb-2" />
                     <Skeleton className="h-4 w-28" />
                   </>
                 ) : (
                   <>
-                    <div className="mb-2 text-[28px] font-medium leading-none text-fg-muted">–</div>
+                    <div className="row-span-2 text-[28px] font-medium leading-none text-fg-muted lg:mb-2">–</div>
                     <div className="text-caption text-fg-muted">{t('kpi.unavailable')}</div>
                   </>
                 )
               ) : (
                 <>
-                  <div className="mb-2 text-[28px] font-medium leading-none text-fg">{card.value}</div>
+                  <div className="row-span-2 text-[28px] font-medium leading-none text-fg lg:mb-2">
+                    <PopOnChange value={card.value}>{card.value}</PopOnChange>
+                  </div>
                   <div className={cn('text-caption', card.attention ? 'font-medium text-danger' : 'text-fg-muted')}>
                     {card.sub}
                   </div>

@@ -27,6 +27,52 @@
     "profile": "Profile",
     "mcp_servers": "MCP servers"
   },
+  "search": {
+    "title": "Search",
+    "placeholder": "Search everywhere…",
+    "new_search": "New search…",
+    "close": "Close search",
+    "hint": "Search tasks, posts, minutes, files and groups. The beginning of a word is enough, and accents do not matter. A sign at the start searches one type only:",
+    "types_label": "Type",
+    "all_types": "All",
+    "sign_hint": "Shortcut: start the search with {sign}",
+    "filters": {
+      "title": "Filters",
+      "group": "Group",
+      "all_groups": "Every group",
+      "from": "Modified from",
+      "to": "Modified until",
+      "mine": "Only mine",
+      "archived": "Include archived",
+      "clear": "Clear filters"
+    },
+    "find_similar": "Find similar",
+    "similar_to": "Similar to: {title}",
+    "leave_similar": "Back to search",
+    "no_results": "No results for “{query}”",
+    "no_similar": "There is nothing similar to it.",
+    "fuzzy": "There are few exact matches, so similarly written titles are listed at the end.",
+    "load_more": "More results",
+    "loading_more": "Loading…",
+    "retry": "Retry",
+    "archived": "Archived",
+    "global_post": "Global post",
+    "meeting_date": "Meeting: {date}",
+    "matched_in": {
+      "comment": "Found in a comment",
+      "agenda": "Found in an agenda item"
+    },
+    "updated": "Modified: {date}",
+    "errors": {
+      "default": "The search failed. Please try again.",
+      "api": {
+        "404": "This item no longer exists, or you do not have access to it.",
+        "422": "These conditions cannot be searched for. Check the filters.",
+        "429": "Too many searches in a short time. Wait a moment, then try again.",
+        "503": "The search took too long. Try a more specific phrase."
+      }
+    }
+  },
   "auth": {
     "login": "Login",
     "login_worf": "Login to Worf",
@@ -747,6 +793,7 @@
     }
   },
   "tasks": {
+    "findSimilar": "Find similar",
     "title": "Tasks",
     "placeholder": "Task panel, status flow, and comments will be rendered here.",
     "card_title": "Task",
@@ -1061,6 +1108,7 @@
       "folderType": "Folder",
       "star": "Star",
       "unstar": "Unstar",
+      "findSimilar": "Find similar",
       "selectRow": "Select",
       "emptyText": "No files.",
       "loadMore": "Load more",
@@ -1588,6 +1636,7 @@
       "view": "View",
       "edit": "Edit",
       "copyLink": "Copy link",
+      "findSimilar": "Find similar",
       "pin": "Pin",
       "unpin": "Unpin",
       "delete": "Delete",

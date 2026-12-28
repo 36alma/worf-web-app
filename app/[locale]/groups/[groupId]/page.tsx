@@ -3,6 +3,7 @@
 import {useCallback, useEffect, useState} from 'react';
 import {useLocale, useTranslations} from 'next-intl';
 import {useGroupPermission} from '@/components/providers/GroupPermissionContext';
+import FindSimilarButton from '@/components/search/FindSimilarButton';
 import PopOnChange from '@/components/ui/PopOnChange';
 import {GroupTabsContainer} from './components/GroupTabsContainer';
 import {useReloadable} from '@/hooks/useReloadable';
@@ -83,6 +84,9 @@ export default function GroupDetailPage() {
               })}
             </span>
           </div>
+        </div>
+        <div className="ml-auto shrink-0">
+          <FindSimilarButton type="group" id={groupId} title={groupName} />
         </div>
       </div>
       

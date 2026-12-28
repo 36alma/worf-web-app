@@ -27,6 +27,52 @@
     "profile": "Profil",
     "mcp_servers": "MCP szerverek"
   },
+  "search": {
+    "title": "Keresés",
+    "placeholder": "Keresés mindenhol…",
+    "new_search": "Új keresés…",
+    "close": "Keresés bezárása",
+    "hint": "Keress feladatok, posztok, jegyzőkönyvek, fájlok és csoportok között. A szavak eleje is elég, az ékezet nem számít. Egy jellel az elején csak egy típusban keresel:",
+    "types_label": "Típus",
+    "all_types": "Mind",
+    "sign_hint": "Gyorsan így: {sign} a keresés elején",
+    "filters": {
+      "title": "Szűrők",
+      "group": "Csoport",
+      "all_groups": "Minden csoport",
+      "from": "Módosítva ettől",
+      "to": "Módosítva eddig",
+      "mine": "Csak a sajátjaim",
+      "archived": "Archiváltak is",
+      "clear": "Szűrők törlése"
+    },
+    "find_similar": "Hasonlók keresése",
+    "similar_to": "Hasonló ehhez: {title}",
+    "leave_similar": "Vissza a kereséshez",
+    "no_results": "Nincs találat erre: „{query}”",
+    "no_similar": "Nincs hozzá hasonló elem.",
+    "fuzzy": "Kevés a pontos találat, ezért a lista végén hasonlóan írt címek is szerepelnek.",
+    "load_more": "Több találat",
+    "loading_more": "Betöltés…",
+    "retry": "Újra",
+    "archived": "Archivált",
+    "global_post": "Globális poszt",
+    "meeting_date": "Ülés: {date}",
+    "matched_in": {
+      "comment": "Találat egy hozzászólásban",
+      "agenda": "Találat egy napirendi pontban"
+    },
+    "updated": "Módosítva: {date}",
+    "errors": {
+      "default": "A keresés nem sikerült. Próbáld újra.",
+      "api": {
+        "404": "Ez az elem már nem létezik, vagy nincs hozzáférésed.",
+        "422": "Ezekkel a feltételekkel nem lehet keresni. Ellenőrizd a szűrőket.",
+        "429": "Túl sok keresés rövid idő alatt. Várj egy kicsit, majd próbáld újra.",
+        "503": "A keresés túl sokáig tartott. Próbáld pontosabb kifejezéssel."
+      }
+    }
+  },
   "auth": {
     "login": "Bejelentkezés",
     "login_worf": "Belépés a Worfba",
@@ -747,6 +793,7 @@
     }
   },
   "tasks": {
+    "findSimilar": "Hasonlók keresése",
     "title": "Feladatok",
     "placeholder": "Itt jelenik meg a task panel, státusz és komment kezelés.",
     "card_title": "Feladat",
@@ -1061,6 +1108,7 @@
       "folderType": "Mappa",
       "star": "Csillagozás",
       "unstar": "Csillag eltávolítása",
+      "findSimilar": "Hasonlók keresése",
       "selectRow": "Kijelölés",
       "emptyText": "Nincs fájl.",
       "loadMore": "Több betöltése",
@@ -1588,6 +1636,7 @@
       "view": "Megtekintés",
       "edit": "Szerkesztés",
       "copyLink": "Link másolása",
+      "findSimilar": "Hasonlók keresése",
       "pin": "Kitűzés",
       "unpin": "Kitűzés levétele",
       "delete": "Törlés",

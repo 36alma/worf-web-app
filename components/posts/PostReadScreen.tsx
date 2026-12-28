@@ -19,6 +19,7 @@ import {
   MoreHorizontal,
   Pin,
   PinOff,
+  ScanSearch,
   Tag,
   Timer,
   Trash2,
@@ -46,6 +47,7 @@ import PostRevisionsModal from '@/components/posts/PostRevisionsModal';
 import ReactionBar from '@/components/posts/ReactionBar';
 import {EntityModalProvider, useEntityModals} from '@/components/groups/minutes/editor/EntityModalProvider';
 import {usePostScope} from '@/hooks/usePostScope';
+import {useSearchStore} from '@/lib/store/searchStore';
 import {canDeleteGlobalPost, canDeleteGroupPost, canModifyGlobalPost, canModifyGroupPost} from '@/lib/permissions/postGuard';
 import {
   httpStatus,
@@ -161,6 +163,7 @@ function PostReadContent({scope, groupId = '', postId}: PostReadScreenProps) {
   const scopeGroupId = scope === 'group' ? groupId : '';
   const apiGroup = scopeGroupId || undefined;
   const postScope = usePostScope(scopeGroupId);
+  const openSimilar = useSearchStore((state) => state.openSimilar);
 
   const resolvedPostId = useMemo(() => {
     const trimmed = postId.trim();
@@ -339,7 +342,6 @@ function PostReadContent({scope, groupId = '', postId}: PostReadScreenProps) {
   const author = post?.author.trim() ? post.author : postsT('unknownAuthor');
   const createdAt = formatDateTime(post?.createdAt ?? '', locale, postsT('timeUnknown'));
   const updatedAt = formatDateTime(post?.updatedAt ?? '', locale, postsT('timeUnknown'));
-  const hasMenu = canEdit || canDelete || canPin || authorTools;
 
   return (
     <section className="post-read-page space-y-4">
@@ -372,7 +374,7 @@ function PostReadContent({scope, groupId = '', postId}: PostReadScreenProps) {
             <ArrowLeft size={14} />
             <span>{actionsT('back')}</span>
           </Link>
-          {hasMenu && (
+          {post && (
             <DropdownMenu.Root>
               <DropdownMenu.Trigger asChild>
                 <button className="post-menu-btn" aria-label={actionsT('menu')}>
@@ -389,7 +391,7 @@ function PostReadContent({scope, groupId = '', postId}: PostReadScreenProps) {
                       </Link>
                     </DropdownMenu.Item>
                   )}
-                  {canPin && post && (
+                  {canPin && (
                     <DropdownMenu.Item className="posts-dropdown-item" disabled={busy} onClick={() => void handlePin()}>
                       {post.isPinned ? <PinOff size={14} /> : <Pin size={14} />}
                       <span>{post.isPinned ? actionsT('unpin') : actionsT('pin')}</span>
@@ -407,7 +409,11 @@ function PostReadContent({scope, groupId = '', postId}: PostReadScreenProps) {
                       <span>{actionsT('revisions')}</span>
                     </DropdownMenu.Item>
                   )}
-                  {canDelete && (canEdit || canPin || authorTools) && <DropdownMenu.Separator className="posts-dropdown-separator" />}
+                  <DropdownMenu.Item className="posts-dropdown-item" onClick={() => openSimilar({type: 'post', id: post.id, title})}>
+                    <ScanSearch size={14} />
+                    <span>{actionsT('findSimilar')}</span>
+                  </DropdownMenu.Item>
+                  {canDelete && <DropdownMenu.Separator className="posts-dropdown-separator" />}
                   {canDelete && (
                     <DropdownMenu.Item className="posts-dropdown-item danger" onClick={() => setDeleteConfirmOpen(true)}>
                       <Trash2 size={14} />

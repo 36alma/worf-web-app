@@ -1,10 +1,21 @@
-import { CircleCheck, Download, Eye, FileText, FolderOpen, Pencil, Share2, Star, Trash2 } from 'lucide-react';
+import { CircleCheck, Download, Eye, FileText, FolderOpen, Pencil, ScanSearch, Share2, Star, Trash2 } from 'lucide-react';
 import type { ActionMenuItem } from './EntryActionsMenu';
-import type { FsEntry } from './entryTypes';
+import type { FileEntry, FsEntry } from './entryTypes';
 import { isForbidden } from '@/lib/permissions/filesGuard';
+import { useSearchStore } from '@/lib/store/searchStore';
 
 export function isPreviewable(entry: FsEntry): boolean {
   return entry.kind === 'file' && Boolean(entry.mime_type?.startsWith('image/'));
+}
+
+/** Lists in the search window what is similar to the file. Folders cannot be searched for. */
+export function similarFilesAction(entry: FileEntry, label: string): ActionMenuItem {
+  return {
+    key: 'similar',
+    label,
+    icon: <ScanSearch size={16} strokeWidth={1.75} />,
+    onSelect: () => useSearchStore.getState().openSimilar({ type: 'file', id: entry.id, title: entry.original_name }),
+  };
 }
 
 export interface EntryActionsContext {
@@ -84,6 +95,8 @@ export function buildEntryActions(entry: FsEntry, ctx: EntryActionsContext): Act
     icon: <Star size={16} strokeWidth={1.75} />,
     onSelect: () => ctx.onToggleStar(entry),
   });
+
+  if (entry.kind === 'file') items.push(similarFilesAction(entry, ctx.t('table.findSimilar')));
 
   const { onSelect } = ctx;
   if (onSelect) {

@@ -1,123 +1,87 @@
-# WORF Frontend Calendar Integration
+# Worf Web App
 
-Teljes, production-ready naptár modul Next.js + React + TypeScript alapon, a Worf Calendar API endpointokra építve.
+The web frontend of Worf, a self-hosted collaboration platform. It talks to the [Worf API server](https://github.com/36alma/Worf-server), which you need to run alongside it.
 
-## Telepítés
+## Features
+
+- Dashboard and notifications
+- Groups with members, roles and permissions
+- Tasks, polls and posts
+- Calendars and meeting minutes
+- File storage with folders and sharing
+- Administration of users, roles, groups, OAuth clients and storage
+- MCP settings in the user profile
+- Hungarian and English interface, installable as a PWA
+
+## Tech stack
+
+Next.js 16 (App Router), React 18, TypeScript, Tailwind CSS, Radix UI, next-intl, Zustand, FullCalendar, Tiptap, Serwist and Vitest.
+
+## Getting started
+
+You need Node.js 22, npm 11 and a running Worf server with `OAUTH_ENABLED` turned on.
 
 ```bash
-npm install
+npm ci
+cp .env.local.example .env.local    # then fill it in
+```
+
+Register an OAuth client for the web app once. The server must have `OAUTH_DCR_ENABLED` turned on for this:
+
+```bash
+npm run register-oauth-client -- --redirect-uri http://localhost:3000/api/auth/oauth/callback
+```
+
+Copy the values it prints into `.env.local`, then start the app:
+
+```bash
 npm run dev
 ```
 
-## Konfiguráció
+It runs on http://localhost:3000.
 
-`.env.local`:
+## Configuration
 
-```env
-WORF_API_URL=https://your-backend.example.com
-NEXT_PUBLIC_API_PROXY_URL=/api/proxy
-```
+| Variable | Purpose |
+|---|---|
+| `WORF_API_URL` | Address of the Worf server |
+| `WORF_OAUTH_CLIENT_ID`, `WORF_OAUTH_KID`, `WORF_OAUTH_PRIVATE_KEY` | The registered `private_key_jwt` OAuth client |
+| `WORF_OAUTH_REDIRECT_URI` | OAuth callback address of this app |
+| `WORF_CLIENT_ID`, `WORF_CLIENT_SECRET` | Client of the legacy password flow |
+| `WORF_SCOPES` | Optional, comma-separated scopes for refreshing a legacy session |
+| `WORF_DEVICE_TYPE` | Device type sent to the server (`web`) |
+| `NEXT_PUBLIC_APP_URL` | Public address of this app |
+| `NEXT_PUBLIC_DEFAULT_LOCALE` | `hu` or `en` |
+| `NEXT_PUBLIC_API_PROXY_URL` | Path of the built-in API proxy (`/api/proxy`) |
 
-Megjegyzések:
-- A kliens a `Bearer` tokent JSON body-ba injektálja.
-- Minden kéréshez `x-forwarded-for` header kerül.
-- A proxy route szintén átadja a tokent és az IP-t.
+Variables starting with `NEXT_PUBLIC_` are sent to the browser. Never put a secret in one.
 
-## Mappaszerkezet
+## Scripts
 
-```text
-src/
-  types/
-    calendar.types.ts
-    ui.types.ts
-  api/
-    client.ts
-    calendarApi.ts
-  services/
-    calendarService.ts
-  hooks/
-    useCalendars.ts
-    useCalendar.ts
-    useEvents.ts
-    useCreateEvent.ts
-    useUpdateEvent.ts
-    useDeleteEvent.ts
-  contexts/
-    CalendarContext.tsx
-  components/
-    calendar/
-      CalendarLayout.tsx
-      CalendarList.tsx
-      CalendarView.tsx
-      EventModal.tsx
-      EventList.tsx
-      RecurringEventHandler.tsx
-    ui/
-      Button.tsx
-      Modal.tsx
-      Toast.tsx
-      ErrorBoundary.tsx
-  utils/
-    dateUtils.ts
-    errorHandler.ts
-    rateLimiter.ts
-  __tests__/
-    api.test.ts
-    hooks.test.tsx
-    components.test.tsx
-    integration.test.ts
-```
+| Command | What it does |
+|---|---|
+| `npm run dev` | Development server |
+| `npm run build` | Production build |
+| `npm start` | Serves the production build |
+| `npm test` | Runs the tests |
+| `npx tsc --noEmit` | Type check |
 
-## Használat meglévő appban
+## Documentation
 
-```tsx
-import { CalendarProvider } from '@/src/contexts/CalendarContext';
-import CalendarLayout from '@/src/components/calendar/CalendarLayout';
+Most of it is in Hungarian.
 
-function App() {
-  return (
-    <CalendarProvider groupId="group-123" token="bearer-token">
-      <CalendarLayout groupId="group-123" />
-    </CalendarProvider>
-  );
-}
-```
+- [Frontend architecture](FRONTEND.md)
+- [Calendar module](docs/calendar.md)
+- [API endpoints](api_endpoind.md), [file API](file-api.md), [permissions](permission.md) and [dashboard API](docs/dashboard-api.md)
 
-## API Rate Limit kezelés
+## Contributing
 
-- `calendar_mutate`: 35 kérés / 5 perc
-- `calendar_get`: 90 kérés / 2 perc
-- `event_mutate`: 50 kérés / 5 perc
-- `event_get`: 120 kérés / 2 perc
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues privately, as described in [SECURITY.md](SECURITY.md).
 
-Mit csinál a kliens:
-- Lokális rolling-window limiter minden kategóriára.
-- 429 esetén automatikus retry (exponential backoff, max 3 próbálkozás).
-- Rate limit hibáknál egységes hibaosztály + toast.
+## License
 
-## Tesztek
+Copyright (C) 2025-2026 36alma and contributors
 
-```bash
-npm run test
-```
+Worf Web App is free software: you can redistribute it and/or modify it under the terms of the GNU Lesser General Public License, version 3 only (`LGPL-3.0-only`), as published by the Free Software Foundation. It is distributed without any warranty. See [COPYING.LESSER](COPYING.LESSER) for the license and [COPYING](COPYING) for the GNU General Public License it builds on.
 
-Fő tesztterületek:
-- API/service metódusok
-- Dátum utility-k
-- Hook/provider alapműködés
-- Komponens render + validáció
-- Integrációs flow (event create, calendar delete cache invalidáció)
-
-## Troubleshooting
-
-1. `401 Authentication failed`:
-- Ellenőrizd, hogy a cookie token elérhető-e és a `Bearer` mező bekerül-e a body-ba.
-- Ellenőrizd az `x-forwarded-for` header továbbítását.
-
-2. `429 Too Many Requests`:
-- Várd meg a visszaállási ablakot.
-- Ellenőrizd a lokális limiter státuszát a `CalendarService.getRateLimitStatus` metódussal.
-
-3. Nincs adat a naptár oldalon:
-- Ellenőrizd a `WORF_API_URL` és `NEXT_PUBLIC_API_PROXY_URL` értékeket.
-- Nézd meg a proxy route logokat: `app/api/proxy/[...path]/route.ts`.
+Third-party packages keep their own licenses.

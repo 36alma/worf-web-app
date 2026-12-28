@@ -1,5 +1,6 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import { resetForbiddenCache, markForbidden } from '@/lib/permissions/filesGuard';
+import { useSearchStore } from '@/lib/store/searchStore';
 import { isPreviewable, buildEntryActions, type EntryActionsContext } from '../entryActions';
 import type { FileEntry, FolderEntry, FsEntry } from '../entryTypes';
 
@@ -64,12 +65,12 @@ describe('buildEntryActions', () => {
 
   it('includes preview for an image file the user owns', () => {
     const keys = buildEntryActions(makeFile(), baseContext).map((item) => item.key);
-    expect(keys).toEqual(['preview', 'details', 'download', 'share', 'rename', 'star', 'delete']);
+    expect(keys).toEqual(['preview', 'details', 'download', 'share', 'rename', 'star', 'similar', 'delete']);
   });
 
   it('omits preview for a non-image file', () => {
     const keys = buildEntryActions(makeFile({ mime_type: 'application/pdf' }), baseContext).map((item) => item.key);
-    expect(keys).toEqual(['details', 'download', 'share', 'rename', 'star', 'delete']);
+    expect(keys).toEqual(['details', 'download', 'share', 'rename', 'star', 'similar', 'delete']);
   });
 
   it('omits share for a file the user does not own', () => {
@@ -117,5 +118,14 @@ describe('buildEntryActions', () => {
     const items = buildEntryActions(file, ctx);
     items.find((item) => item.key === 'delete')?.onSelect();
     expect(received).toBe(file);
+  });
+
+  it('opens the search window with what is similar to a file', () => {
+    const file = makeFile();
+    buildEntryActions(file, baseContext).find((item) => item.key === 'similar')?.onSelect();
+    expect(useSearchStore.getState()).toMatchObject({
+      isOpen: true,
+      similarTo: { type: 'file', id: file.id, title: file.original_name },
+    });
   });
 });

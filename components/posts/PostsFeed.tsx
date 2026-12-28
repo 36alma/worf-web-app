@@ -28,6 +28,7 @@ import {
   Pencil,
   Pin,
   PinOff,
+  ScanSearch,
   Plus,
   Settings,
   Sparkles,
@@ -75,6 +76,7 @@ import {
 } from '@/lib/permissions/postGuard';
 import { usePermissionStore } from '@/lib/store/permissionStore';
 import { useAuthStore } from '@/lib/store/authStore';
+import { useSearchStore } from '@/lib/store/searchStore';
 import { getFormattedExcerpt } from '@/lib/utils/postUtils';
 import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
@@ -252,6 +254,7 @@ export default function PostsFeed({ mode, groupId = '' }: PostsFeedProps) {
   const t = useTranslations('posts');
   const locale = useLocale();
   const router = useRouter();
+  const openSimilar = useSearchStore((state) => state.openSimilar);
   const { user } = useAuthStore();
   const {
     systemPermissions,
@@ -1127,6 +1130,13 @@ export default function PostsFeed({ mode, groupId = '' }: PostsFeedProps) {
                             <DropdownMenu.Item className="posts-dropdown-item" onClick={() => void copyPostLink(post.id)}>
                               <Copy size={14} />
                               <span>{t('actions.copyLink')}</span>
+                            </DropdownMenu.Item>
+                            <DropdownMenu.Item
+                              className="posts-dropdown-item"
+                              onClick={() => openSimilar({type: 'post', id: post.id, title: titleLabel})}
+                            >
+                              <ScanSearch size={14} />
+                              <span>{t('actions.findSimilar')}</span>
                             </DropdownMenu.Item>
                             {canPin && post.status === 'published' && (
                               <DropdownMenu.Item

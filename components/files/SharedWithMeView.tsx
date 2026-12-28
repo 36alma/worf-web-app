@@ -14,6 +14,7 @@ import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
 import FileTable from '@/components/files/FileTable';
 import FileDetailSheet from '@/components/files/FileDetailSheet';
+import { similarFilesAction } from '@/components/files/entryActions';
 import FolderDetailSheet from '@/components/files/FolderDetailSheet';
 import { type ActionMenuItem } from '@/components/files/EntryActionsMenu';
 import { toFileEntries, toFolderEntries, type FsEntry } from '@/components/files/entryTypes';
@@ -131,7 +132,7 @@ export default function SharedWithMeView({ groupId }: SharedWithMeViewProps = {}
               fail(error);
             }
           },
-        }]
+        }, similarFilesAction(entry, t('table.findSimilar'))]
       : [];
 
   const selectedFile = selectedFileId ? sourcesById.get(selectedFileId) : undefined;

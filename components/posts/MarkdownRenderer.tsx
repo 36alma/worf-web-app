@@ -32,7 +32,6 @@ export default function MarkdownRenderer({content, className = ''}: MarkdownRend
       th: [...(defaultSchema.attributes?.th || []), 'align', 'colspan', 'rowspan', safeStyle],
       span: [...(defaultSchema.attributes?.span || []), safeStyle],
       font: [...(defaultSchema.attributes?.font || []), 'color'],
-      code: [...(defaultSchema.attributes?.code || []), 'className'],
       img: [...(defaultSchema.attributes?.img || []), 'src', 'alt', 'title', 'width', 'height'],
       input: [...(defaultSchema.attributes?.input || []), 'type', 'checked', 'disabled']
     }

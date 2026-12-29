@@ -41,3 +41,9 @@ it('opens targeted links without an opener', () => {
   expect(box.querySelector('a')?.target).toBe('_blank');
   expect(box.querySelector('a')?.rel).toBe('noopener noreferrer');
 });
+
+it('drops the utility classes of the app, and keeps those of the editor', () => {
+  expect(sanitizeHtml('<div class="fixed inset-0 z-50">x</div>')).toBe('<div>x</div>');
+  expect(sanitizeHtml('<p class="has-text-align-center fixed">x</p>')).toBe('<p class="has-text-align-center">x</p>');
+  expect(sanitizeHtml('<pre><code class="language-ts">x</code></pre>')).toBe('<pre><code class="language-ts">x</code></pre>');
+});

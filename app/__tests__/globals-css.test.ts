@@ -41,7 +41,7 @@ describe('globals.css', () => {
   it('hides only third-party widgets, never classes of the app', () => {
     const hidden: string[] = [];
     css.walkRules((rule) => {
-      const hides = rule.some((node) => node.type === 'decl' && node.prop === 'display' && node.value === 'none' && node.important);
+      const hides = rule.some((node) => node.type === 'decl' && node.prop === 'display' && node.value === 'none' && Boolean(node.important));
       if (hides) hidden.push(...rule.selectors);
     });
     // `[class*='floating']` once hid the editor's own table toolbar.

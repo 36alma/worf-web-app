@@ -19,3 +19,10 @@ it('lets a span set its color, but not cover the page', () => {
   expect(screen.getByText('Piros').style.color).toBe('red');
   expect(screen.getByText('Takaró').getAttribute('style')).toBeNull();
 });
+
+it('keeps the language of a code block, and no utility classes', () => {
+  render(<MarkdownRenderer content={'<pre><code class="language-ts">kód</code></pre><p><code class="fixed inset-0">takaró</code></p>'} />);
+
+  expect(screen.getByText('kód').className).toContain('language-ts');
+  expect(screen.getByText('takaró').className).not.toMatch(/fixed|inset/);
+});

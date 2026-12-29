@@ -27,3 +27,17 @@ it.each([
   };
   expect(read(sanitizeHtml(html)).isEqualNode(read(html))).toBe(true);
 });
+
+it('keeps only the harmless part of a style', () => {
+  expect(sanitizeHtml('<p style="position: fixed; inset: 0; text-align: center; background-color: rgb(1, 2, 3)">x</p>')).toBe(
+    '<p style="text-align: center; background-color: rgb(1, 2, 3)">x</p>'
+  );
+  expect(sanitizeHtml('<div style="position:fixed;color:url(https://evil.test/x)">x</div>')).toBe('<div>x</div>');
+});
+
+it('opens targeted links without an opener', () => {
+  const box = document.createElement('div');
+  box.innerHTML = sanitizeHtml('<a href="https://evil.test" target="named" rel="opener">x</a>');
+  expect(box.querySelector('a')?.target).toBe('_blank');
+  expect(box.querySelector('a')?.rel).toBe('noopener noreferrer');
+});

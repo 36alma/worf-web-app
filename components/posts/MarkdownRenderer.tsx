@@ -2,9 +2,12 @@ import ReactMarkdown from 'react-markdown';
 import rehypeRaw from 'rehype-raw';
 import rehypeSanitize, {defaultSchema} from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
+import {SAFE_STYLE} from '@/lib/utils/safeStyle';
 
 /** The alignment that the editor writes, and no other style. */
 const alignment: [string, RegExp] = ['style', /^text-align: ?(left|center|right|justify);?$/];
+
+const safeStyle: [string, RegExp] = ['style', SAFE_STYLE];
 
 interface MarkdownRendererProps {
   content: string;
@@ -24,10 +27,10 @@ export default function MarkdownRenderer({content, className = ''}: MarkdownRend
       p: [...(defaultSchema.attributes?.p || []), alignment],
       h1: [...(defaultSchema.attributes?.h1 || []), alignment],
       h2: [...(defaultSchema.attributes?.h2 || []), alignment],
-      table: [...(defaultSchema.attributes?.table || []), 'style'],
-      td: [...(defaultSchema.attributes?.td || []), 'align', 'colspan', 'rowspan', 'style'],
-      th: [...(defaultSchema.attributes?.th || []), 'align', 'colspan', 'rowspan', 'style'],
-      span: [...(defaultSchema.attributes?.span || []), 'style'],
+      table: [...(defaultSchema.attributes?.table || []), safeStyle],
+      td: [...(defaultSchema.attributes?.td || []), 'align', 'colspan', 'rowspan', safeStyle],
+      th: [...(defaultSchema.attributes?.th || []), 'align', 'colspan', 'rowspan', safeStyle],
+      span: [...(defaultSchema.attributes?.span || []), safeStyle],
       font: [...(defaultSchema.attributes?.font || []), 'color'],
       code: [...(defaultSchema.attributes?.code || []), 'className'],
       img: [...(defaultSchema.attributes?.img || []), 'src', 'alt', 'title', 'width', 'height'],

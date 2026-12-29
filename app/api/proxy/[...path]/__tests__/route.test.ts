@@ -137,7 +137,7 @@ describe('proxy hardening', () => {
     vi.restoreAllMocks();
   });
 
-  it.each([[['..', 'admin']], [['v1', '..', '..', 'admin']], [['%2e%2e', 'admin']], [['../admin']], [['..\\admin']]])(
+  it.each([[['..', 'admin']], [['v1', '..', '..', 'admin']], [['%2e%2e', 'admin']], [['../admin']], [['..\\admin']], [['%2e%2e%2fadmin']], [['..%2fadmin']], [['a', '%252e%252e%255c..%2fadmin']], [['a%zz']]])(
     'does not call paths outside /v1: %j',
     async (path) => {
       const sent = mockUpstream({status: 200, body: {}});

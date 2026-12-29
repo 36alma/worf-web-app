@@ -1,6 +1,7 @@
 import {request as httpRequest} from 'node:http';
 import {request as httpsRequest} from 'node:https';
 import {NextRequest, NextResponse} from 'next/server';
+import {hasDotSegments} from '@/lib/server/upstream-path';
 import {describeForLog, redactToken, safeTextContentType} from '@/lib/server/upstream-text';
 import {parseWwwAuthenticate} from '@/lib/server/www-authenticate';
 import {getServerAccessToken} from '@/lib/utils/cookies';
@@ -191,8 +192,8 @@ async function handleProxy(request: NextRequest, params: {path: string[]}) {
     `/v1/${normalizedPath}`,
     apiBase.endsWith('/') ? apiBase : `${apiBase}/`
   );
-  // `..` segments, encoded ones too, would reach upstream paths outside the public API.
-  if (!targetUrl.pathname.startsWith('/v1/')) {
+  // `..` segments would reach upstream paths outside the public API.
+  if (hasDotSegments(joinedPath) || !targetUrl.pathname.startsWith('/v1/')) {
     return NextResponse.json({detail: 'Not found'}, {status: 404});
   }
   targetUrl.search = request.nextUrl.search;

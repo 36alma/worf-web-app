@@ -1,18 +1,8 @@
 import {NextRequest, NextResponse} from 'next/server';
+import {defaultLocale} from '@/i18n/config';
 import {jsonWithStatus} from '@/lib/server/auth';
+import {resolveSameOrigin} from '@/lib/server/safe-redirect';
 import {refreshAccessToken} from '@/lib/server/session-refresh';
-
-const sanitizeRedirectPath = (path: string | null, fallback: string) => {
-  if (!path || !path.startsWith('/')) {
-    return fallback;
-  }
-
-  if (path.startsWith('//')) {
-    return fallback;
-  }
-
-  return path;
-};
 
 // The reason a refresh was refused, from whichever field the upstream used — never the tokens of a success.
 const describeRefreshFailure = (data: unknown): string => {
@@ -24,23 +14,26 @@ const describeRefreshFailure = (data: unknown): string => {
 export async function POST() {
   const {status, data} = await refreshAccessToken();
   // One line per refresh, so the proxy's "No access token" lines can be told apart: refreshed, or refused.
+  // The tokens stay in their HttpOnly cookies: in the body, any script on the page could read them.
   if (status >= 200 && status < 300) {
     console.info(`[Auth] Session refreshed (${status})`);
-  } else {
-    console.warn(`[Auth] Session refresh refused (${status}): ${describeRefreshFailure(data)}`);
+    return jsonWithStatus({message: 'refreshed'}, status);
   }
-  return jsonWithStatus(data, status);
+
+  const reason = describeRefreshFailure(data);
+  console.warn(`[Auth] Session refresh refused (${status}): ${reason}`);
+  return jsonWithStatus({message: reason}, status);
 }
 
 export async function GET(request: NextRequest) {
-  const requestedFallback = request.nextUrl.searchParams.get('fallback');
-  const fallbackPath = sanitizeRedirectPath(requestedFallback, '/hu/auth/login');
-  const requestedRedirect = request.nextUrl.searchParams.get('redirect');
-  const redirectPath = sanitizeRedirectPath(requestedRedirect, fallbackPath);
+  const {origin, searchParams} = request.nextUrl;
+  const fallbackUrl =
+    resolveSameOrigin(searchParams.get('fallback'), origin) ?? new URL(`/${defaultLocale}/auth/login`, origin);
+  const redirectUrl = resolveSameOrigin(searchParams.get('redirect'), origin) ?? fallbackUrl;
 
   const {status, data} = await refreshAccessToken();
   const tokens = data as {access_token?: string};
-  const target = status >= 200 && status < 300 && tokens.access_token ? redirectPath : fallbackPath;
+  const target = status >= 200 && status < 300 && tokens.access_token ? redirectUrl : fallbackUrl;
 
-  return NextResponse.redirect(new URL(target, request.nextUrl.origin));
+  return NextResponse.redirect(target);
 }

@@ -4,6 +4,7 @@ import {useCallback, useEffect, useState, type ReactNode} from 'react';
 import {useLocale, useTranslations} from 'next-intl';
 import {AlertTriangle} from 'lucide-react';
 import toast from 'react-hot-toast';
+import FindSimilarButton from '@/components/search/FindSimilarButton';
 import Skeleton from '@/components/ui/Skeleton';
 import MinutesStatusBadge from './MinutesStatusBadge';
 import MinutesArchivedBadge from './MinutesArchivedBadge';
@@ -183,6 +184,7 @@ export default function MinutesDetailClient({groupId, minutesId, permissions}: M
               canDelete={permissions.delete}
               onChanged={reload}
             />
+            <FindSimilarButton type="minutes" id={minutesId} title={minutes.subject} />
           </div>
         </div>
 

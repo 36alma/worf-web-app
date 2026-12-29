@@ -26,20 +26,16 @@ const withSerwist = withSerwistInit({
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  webpack: (config) => {
-    config.resolve ??= {};
-    config.resolve.alias ??= {};
-    config.resolve.alias['serwist/internal'] = path.join(__dirname, 'lib', 'serwist-internal-shim.js');
-    config.resolve.alias['@serwist/window/internal'] = path.join(
-      __dirname,
-      'node_modules',
-      '@serwist',
-      'window',
-      'dist',
-      'index.internal.js'
-    );
-    return config;
-  },
+  // No other site may put the app in a frame (clickjacking), and no response may be read as another type.
+  headers: async () => [
+    {
+      source: '/:path*',
+      headers: [
+        {key: 'X-Frame-Options', value: 'SAMEORIGIN'},
+        {key: 'X-Content-Type-Options', value: 'nosniff'}
+      ]
+    }
+  ],
   turbopack: {
     root: __dirname,
   },

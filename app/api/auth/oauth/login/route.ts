@@ -3,6 +3,7 @@ import {cookies} from 'next/headers';
 import {buildAuthorizeScope, getAuthServerMetadata} from '@/lib/server/oauth-discovery';
 import {getOAuthRedirectUri} from '@/lib/server/oauth-redirect-uri';
 import {generatePkcePair, generateState} from '@/lib/server/pkce';
+import {safeLocale} from '@/lib/server/safe-redirect';
 import {
   PKCE_COOKIE_OPTIONS,
   PKCE_LOCALE_COOKIE,
@@ -12,7 +13,7 @@ import {
 
 export async function GET(request: NextRequest) {
   const clientId = process.env.WORF_OAUTH_CLIENT_ID;
-  const locale = request.nextUrl.searchParams.get('locale') ?? process.env.NEXT_PUBLIC_DEFAULT_LOCALE ?? 'hu';
+  const locale = safeLocale(request.nextUrl.searchParams.get('locale'));
 
   const failWith = (reason: string) => {
     const redirectUrl = new URL(`/${locale}/auth/login`, request.nextUrl.origin);

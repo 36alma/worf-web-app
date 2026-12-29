@@ -14,6 +14,7 @@ import EmptyState from '@/components/ui/EmptyState';
 import { Star } from 'lucide-react';
 import FileTable from '@/components/files/FileTable';
 import FileDetailSheet from '@/components/files/FileDetailSheet';
+import { similarFilesAction } from '@/components/files/entryActions';
 import PreviewModal from '@/components/files/PreviewModal';
 import { type ActionMenuItem } from '@/components/files/EntryActionsMenu';
 import { entryKey, toFileEntries, toFolderEntries, type FsEntry } from '@/components/files/entryTypes';
@@ -92,7 +93,7 @@ export default function StarredView() {
               toast.error(translateFileApiError(t, error, 'errors.default'));
             }
           },
-        }]
+        }, similarFilesAction(entry, t('table.findSimilar'))]
       : []),
     {
       key: 'unstar',

@@ -6,7 +6,7 @@ import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/Tabs';
 import {
   X, Calendar, AlignLeft, History, FileText, ArrowRight,
   Bug, BookOpen, Zap, Layers, CheckSquare, Clock, CalendarCheck,
-  Hash, Archive, User, Sparkles, Type
+  Hash, Archive, User, ScanSearch, Sparkles, Type
 } from 'lucide-react';
 import clsx from 'clsx';
 import {Task, TaskHistoryItem, GroupUser, Sprint, STATUSES, TASK_TYPES, TASK_TYPE_LABELS, PRIORITIES} from './types';
@@ -19,6 +19,7 @@ import {modifyTask, getTaskHistory} from '@/lib/api/tasks';
 import {translateTaskEvent, translateTaskValue} from '@/lib/i18n/taskHistory';
 import {useTranslations} from 'next-intl';
 import {useLingering} from '@/hooks/useLingering';
+import {useSearchStore} from '@/lib/store/searchStore';
 import {focusWindow} from '@/lib/utils/focusWindow';
 import {requiredText, optionalText} from '@/lib/validation';
 import toast from 'react-hot-toast';
@@ -89,6 +90,7 @@ function TaskDetailWindow({
 }: TaskDetailModalProps & {task: Task}) {
   const t = useTranslations('tasks');
   const tv = useTranslations('validation');
+  const openSimilar = useSearchStore((state) => state.openSimilar);
   const [summary, setSummary] = useState(task?.summary || '');
   const [isEditingSummary, setIsEditingSummary] = useState(false);
   const [description, setDescription] = useState(task?.description || '');
@@ -289,11 +291,25 @@ function TaskDetailWindow({
                 </div>
               </Dialog.Title>
             </div>
-            <Dialog.Close asChild>
-              <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-tertiary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]">
-                <X size={16} />
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                aria-label={t('findSimilar')}
+                title={t('findSimilar')}
+                onClick={() => {
+                  onClose();
+                  openSimilar({type: 'task', id: task.id, title: task.summary});
+                }}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-tertiary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              >
+                <ScanSearch size={16} />
               </button>
-            </Dialog.Close>
+              <Dialog.Close asChild>
+                <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-tertiary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]">
+                  <X size={16} />
+                </button>
+              </Dialog.Close>
+            </div>
           </div>
 
           {/* ── Tabs ── */}

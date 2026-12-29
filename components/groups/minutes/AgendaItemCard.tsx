@@ -12,6 +12,7 @@ import {useChipOpener} from './editor/useChipOpener';
 import type {AgendaItem} from './types';
 import {deleteAgendaItem, getMinutes, modifyAgendaItem} from '@/lib/api/minutes';
 import {translateMinutesApiError} from '@/lib/i18n/minutes';
+import {sanitizeHtml} from '@/lib/utils/sanitizeHtml';
 
 export interface AgendaItemCardProps {
   groupId: string;
@@ -126,7 +127,7 @@ export default function AgendaItemCard({groupId, item, editable, onDeleted, onUp
           <div
             className="post-detail-content prose prose-invert minutes-content max-w-none"
             onClick={onContentClick}
-            dangerouslySetInnerHTML={{__html: contentHtml}}
+            dangerouslySetInnerHTML={{__html: sanitizeHtml(contentHtml)}}
           />
         )}
       </div>

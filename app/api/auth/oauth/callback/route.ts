@@ -5,6 +5,7 @@ import {setAuthCookies} from '@/lib/server/auth';
 import {getAuthServerMetadata} from '@/lib/server/oauth-discovery';
 import {getOAuthRedirectUri} from '@/lib/server/oauth-redirect-uri';
 import {exchangeAuthorizationCode} from '@/lib/server/oauth-token';
+import {safeLocale} from '@/lib/server/safe-redirect';
 import {
   AUTH_ORIGIN_COOKIE,
   AUTH_ORIGIN_COOKIE_OPTIONS,
@@ -32,8 +33,7 @@ export async function GET(request: NextRequest) {
   const storedState = jar.get(PKCE_STATE_COOKIE)?.value;
   // The locale rode here in a cookie rather than on redirect_uri, which has to
   // stay byte-identical to the registered value.
-  const locale =
-    jar.get(PKCE_LOCALE_COOKIE)?.value ?? process.env.NEXT_PUBLIC_DEFAULT_LOCALE ?? 'hu';
+  const locale = safeLocale(jar.get(PKCE_LOCALE_COOKIE)?.value);
   jar.delete(PKCE_VERIFIER_COOKIE);
   jar.delete(PKCE_STATE_COOKIE);
   jar.delete(PKCE_LOCALE_COOKIE);

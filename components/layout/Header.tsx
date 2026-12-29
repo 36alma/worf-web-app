@@ -3,6 +3,7 @@
 import {ChevronRight, LogOut, Menu, Plug, Sparkles, UserCircle} from 'lucide-react';
 import Avatar from '@/components/ui/Avatar';
 import NotificationBell from '@/components/layout/NotificationBell';
+import SearchLauncher from '@/components/search/SearchLauncher';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -88,6 +89,7 @@ export default function Header({className}: HeaderProps) {
 
       <div className="topbar-spacer" />
 
+      <SearchLauncher />
       <NotificationBell />
 
       <DropdownMenu>

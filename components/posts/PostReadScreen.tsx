@@ -49,6 +49,7 @@ import {EntityModalProvider, useEntityModals} from '@/components/groups/minutes/
 import {usePostScope} from '@/hooks/usePostScope';
 import {useSearchStore} from '@/lib/store/searchStore';
 import {canDeleteGlobalPost, canDeleteGroupPost, canModifyGlobalPost, canModifyGroupPost} from '@/lib/permissions/postGuard';
+import {sanitizeHtml} from '@/lib/utils/sanitizeHtml';
 import {
   httpStatus,
   normalizePost,
@@ -524,7 +525,7 @@ function PostReadContent({scope, groupId = '', postId}: PostReadScreenProps) {
 
             <div className="post-read-content mt-4">
               {post.body.trim() ? (
-                <div className="post-detail-content prose prose-invert max-w-none" dangerouslySetInnerHTML={{__html: post.body}} />
+                <div className="post-detail-content prose prose-invert max-w-none" dangerouslySetInnerHTML={{__html: sanitizeHtml(post.body)}} />
               ) : (
                 <p className="text-sm text-[var(--text-tertiary)]">-</p>
               )}

@@ -1,6 +1,7 @@
 import {request as httpRequest} from 'node:http';
 import {request as httpsRequest} from 'node:https';
 import {NextRequest, NextResponse} from 'next/server';
+import {safeTextContentType} from '@/lib/server/upstream-text';
 
 type RawRedirectResponse = {
   status: number;
@@ -71,7 +72,8 @@ export async function GET(
   return new NextResponse(response.text, {
     status: response.status,
     headers: {
-      'Content-Type': response.contentType
+      'Content-Type': safeTextContentType(response.contentType),
+      'X-Content-Type-Options': 'nosniff'
     }
   });
 }

@@ -1,6 +1,7 @@
 import {request as httpRequest} from 'node:http';
 import {request as httpsRequest} from 'node:https';
 import {NextRequest, NextResponse} from 'next/server';
+import {describeForLog, redactToken, safeTextContentType} from '@/lib/server/upstream-text';
 import {parseWwwAuthenticate} from '@/lib/server/www-authenticate';
 import {getServerAccessToken} from '@/lib/utils/cookies';
 import {normalizeGroupId} from '@/lib/utils/groupId';
@@ -190,6 +191,10 @@ async function handleProxy(request: NextRequest, params: {path: string[]}) {
     `/v1/${normalizedPath}`,
     apiBase.endsWith('/') ? apiBase : `${apiBase}/`
   );
+  // `..` segments, encoded ones too, would reach upstream paths outside the public API.
+  if (!targetUrl.pathname.startsWith('/v1/')) {
+    return NextResponse.json({detail: 'Not found'}, {status: 404});
+  }
   targetUrl.search = request.nextUrl.search;
 
   const token = await getServerAccessToken();
@@ -237,7 +242,7 @@ async function handleProxy(request: NextRequest, params: {path: string[]}) {
     ...(token ? {Authorization: `Bearer ${token}`} : {})
   });
   const normalizedResponse = normalizePossiblyBrokenJsonResponse(
-    response.text,
+    response.status >= 400 ? redactToken(response.text, token) : response.text,
     response.contentType,
     `${upstreamMethod} ${joinedPath}`
   );
@@ -253,7 +258,7 @@ async function handleProxy(request: NextRequest, params: {path: string[]}) {
   if (status === 401 && response.status === 422) {
     console.info(`[Proxy] No access token for ${upstreamMethod} ${joinedPath}, answering 401 so the client refreshes`);
   } else if (status >= 400) {
-    console.error(`[Proxy] Backend error for ${upstreamMethod} ${joinedPath}:`, response.status, response.text);
+    console.error('[Proxy] Backend error:', upstreamMethod, joinedPath, response.status, describeForLog(normalizedResponse.text));
   }
 
   const challenge = parseWwwAuthenticate(response.wwwAuthenticate);
@@ -284,7 +289,8 @@ async function handleProxy(request: NextRequest, params: {path: string[]}) {
   return new NextResponse(responseText, {
     status,
     headers: {
-      'Content-Type': responseContentType,
+      'Content-Type': safeTextContentType(responseContentType),
+      'X-Content-Type-Options': 'nosniff',
       ...(response.wwwAuthenticate ? {'WWW-Authenticate': response.wwwAuthenticate} : {})
     }
   });

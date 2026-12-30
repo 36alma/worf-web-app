@@ -1221,7 +1221,12 @@
       "dismiss": "Bezárás"
     },
     "nameDialog": {
-      "sanitizeSuggestion": "Ezt javasoljuk helyette: \"{suggestion}\""
+      "sanitizeSuggestion": "Ezt javasoljuk helyette: \"{suggestion}\"",
+      "issues": {
+        "characters": "Nem használható karakter: {characters} – csak a magyar ábécé betűi, számok, szóköz, pont, kötőjel, aláhúzás és zárójel lehet benne.",
+        "dots": "Nem állhat benne több pont egymás után.",
+        "tooLong": "Túl hosszú: legfeljebb {max} karakter lehet, most {length}."
+      }
     },
     "detail": {
       "title": "Fájl részletei",

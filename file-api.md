@@ -160,7 +160,7 @@ Kérés (`UploadStart`):
   "folder_id": null
 }
 ```
-- `filename`: 1–255 karakter, csak `[a-zA-Z0-9._\-\s()]`, nem tartalmazhat
+- `filename`: 1–255 karakter, csak `[a-zA-Z0-9áéíóöőúüűÁÉÍÓÖŐÚÜŰ._\-\s()]`, nem tartalmazhat
   `..`, `/`, `\`-t (path traversal védelem).
 - `scope`: `"private"` vagy `"group"`.
 - `group_id`: kötelező, ha `scope="group"` (kódolt csoport-ID). A hívónak
@@ -651,12 +651,11 @@ POST /unstar                           – csillagozás törlése
 ## 12. UI-implementációs javaslatok / ismert korlátok
 
 - **Fájlnév-validáció tükrözése kliens oldalon**: 1–255 karakter, csak
-  `a-zA-Z0-9._-()` és szóköz engedélyezett, nincs `..`/`/`/`\` – érdemes ezt
-  már a feltöltési/átnevezési űrlapon kliens-oldalon is kikényszeríteni, hogy
-  ne csak a szerver 422-je jelezze (pl. ékezetes fájlnevek jelenleg **el
-  vannak utasítva** – ez FONTOS UX-döntés, amit érdemes tudatosan
-  kommunikálni a felhasználó felé, vagy kérni a backend csapattól a minta
-  bővítését, ha ékezetes fájlnevek kellenek).
+  `a-zA-Z0-9._-()`, a magyar ékezetes betűk és szóköz engedélyezett, nincs
+  `..`/`/`/`\`. A mappanevekre ugyanez érvényes. A backend a nevet NFC alakra
+  hozza, mielőtt ellenőrzi. A kliens-oldali megfelelője a `filenameSchema`, a
+  hibás részeket pedig a `checkFilename` keresi meg
+  (`lib/validation/filename.ts`).
 - **Nincs kereső/full-text endpoint** a fájlok közt – csak lista + szűrés
   scope/mappa szerint. Ha kell keresés, az backend-bővítést igényel.
 - **Nincs "capabilities" mező** a lista/metadata válaszokban – a frontendnek

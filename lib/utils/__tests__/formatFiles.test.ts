@@ -2,8 +2,12 @@ import {describe, expect, it} from 'vitest';
 import {formatFileSize, formatMimeType, formatUploadedAt, getFileCategory, sanitizeFilename} from '../formatFiles';
 
 describe('sanitizeFilename', () => {
-  it('strips accents to their base ASCII letter', () => {
-    expect(sanitizeFilename('árvíztűrő tükörfúrógép.txt')).toBe('arvizturo tukorfurogep.txt');
+  it('keeps Hungarian letters, composed', () => {
+    expect(sanitizeFilename('árvíztűrő TÜKÖRFÚRÓGÉP.txt'.normalize('NFD'))).toBe('árvíztűrő TÜKÖRFÚRÓGÉP.txt'.normalize('NFC'));
+  });
+
+  it('strips other accents to the base ASCII letter', () => {
+    expect(sanitizeFilename('piñata à č.txt')).toBe('pinata a c.txt');
   });
 
   it('replaces disallowed characters with underscore', () => {
@@ -11,7 +15,7 @@ describe('sanitizeFilename', () => {
   });
 
   it('strips path traversal segments', () => {
-    expect(sanitizeFilename('../../etc/passwd')).toBe('.._.._etc_passwd');
+    expect(sanitizeFilename('../../etc/passwd')).toBe('._._etc_passwd');
   });
 
   it('leaves an already-valid name untouched', () => {

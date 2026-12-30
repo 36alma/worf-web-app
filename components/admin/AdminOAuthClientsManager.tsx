@@ -4,6 +4,8 @@ import { useCallback, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import toast from 'react-hot-toast';
 import type { AxiosError } from 'axios';
+import { Info } from 'lucide-react';
+import EntryActionsMenu from '@/components/files/EntryActionsMenu';
 import Button from '@/components/ui/Button';
 import DataTable from '@/components/ui/DataTable';
 import ListMotion from '@/components/ui/ListMotion';
@@ -18,6 +20,7 @@ import {
   undenyCimdClient,
   type OAuthClientAdminEntry
 } from '@/lib/api/oauth-admin';
+import OAuthClientDetailsModal, { formatDate } from './OAuthClientDetailsModal';
 
 const LIMIT = 50;
 
@@ -44,18 +47,13 @@ const getApiErrorMessage = (error: unknown): string | null => {
   return null;
 };
 
-const formatDate = (value: string | null) => {
-  if (!value) return '—';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
-};
-
 export default function AdminOAuthClientsManager() {
   const t = useTranslations('admin');
 
   const [offset, setOffset] = useState(0);
   const [includeRevoked, setIncludeRevoked] = useState(false);
   const [revokeTarget, setRevokeTarget] = useState<OAuthClientAdminEntry | null>(null);
+  const [detailsTarget, setDetailsTarget] = useState<OAuthClientAdminEntry | null>(null);
   const { busyKeys, runBusy } = useBusyKeys();
   const revoking = revokeTarget !== null && busyKeys.has(clientKey(revokeTarget));
 
@@ -182,6 +180,22 @@ export default function AdminOAuthClientsManager() {
     [t]
   );
 
+  const renderMenu = (row: OAuthClientAdminEntry, orientation: 'horizontal' | 'vertical') => (
+    <EntryActionsMenu
+      items={[
+        {
+          key: 'details',
+          label: t('oauth.details.open'),
+          icon: <Info size={16} strokeWidth={1.75} />,
+          onSelect: () => setDetailsTarget(row)
+        }
+      ]}
+      triggerLabel={t('oauth.columns.actions')}
+      sheetTitle={row.name || row.client_id}
+      orientation={orientation}
+    />
+  );
+
   const totalPages = Math.max(1, Math.ceil(total / LIMIT));
   const currentPage = Math.floor(offset / LIMIT) + 1;
 
@@ -219,6 +233,8 @@ export default function AdminOAuthClientsManager() {
                 scope={scope}
                 isRowBusy={(row) => busyKeys.has(clientKey(row))}
                 isReloading={isLoading}
+                actionsLabel={t('oauth.columns.actions')}
+                rowActions={(row) => renderMenu(row, 'horizontal')}
               />
             </div>
 
@@ -240,15 +256,18 @@ export default function AdminOAuthClientsManager() {
                         <p className="truncate text-sm font-medium text-[var(--text-primary)]">{row.name || '—'}</p>
                         <p className="truncate text-xs text-[var(--text-secondary)]">{row.client_id}</p>
                       </div>
-                      <span
-                        className={`shrink-0 inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                          row.revoked
-                            ? 'bg-[rgba(229,72,77,0.12)] text-[var(--error)]'
-                            : 'bg-[var(--badge-green-bg)] text-[var(--badge-green-text)]'
-                        }`}
-                      >
-                        {row.revoked ? t('oauth.columns.status_revoked') : t('oauth.columns.status_active')}
-                      </span>
+                      <div className="-mr-2 -mt-2 flex shrink-0 items-center gap-1">
+                        <span
+                          className={`shrink-0 inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                            row.revoked
+                              ? 'bg-[rgba(229,72,77,0.12)] text-[var(--error)]'
+                              : 'bg-[var(--badge-green-bg)] text-[var(--badge-green-text)]'
+                          }`}
+                        >
+                          {row.revoked ? t('oauth.columns.status_revoked') : t('oauth.columns.status_active')}
+                        </span>
+                        {renderMenu(row, 'vertical')}
+                      </div>
                     </div>
                     <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-[var(--border-subtle)] pt-3 text-xs text-[var(--text-secondary)]">
                       <span>{row.client_type ?? '—'}</span>
@@ -333,6 +352,8 @@ export default function AdminOAuthClientsManager() {
           </Button>
         </div>
       </section>
+
+      <OAuthClientDetailsModal client={detailsTarget} onClose={() => setDetailsTarget(null)} />
 
       <Modal open={Boolean(revokeTarget)} title={t('oauth.revoke_title')} onClose={() => setRevokeTarget(null)}>
         {revokeTarget && (

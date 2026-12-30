@@ -2211,6 +2211,16 @@
         "created_at": "Created",
         "actions": "Actions"
       },
+      "details": {
+        "open": "Details",
+        "title": "OAuth client details",
+        "client_id": "Client ID",
+        "token_endpoint_auth_method": "Token endpoint authentication",
+        "grant_types": "Grant types",
+        "scopes": "Scopes",
+        "redirect_uris": "Redirect URIs",
+        "client_id_issued_at": "Client ID issued"
+      },
       "cimd": {
         "title": "CIMD client denylist",
         "hint": "Only relevant if OAUTH_CIMD_ENABLED is turned on server-side. Denying a client_id URL also revokes every access/refresh token already issued to it; undeny only allows future requests again.",

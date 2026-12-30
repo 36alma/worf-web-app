@@ -57,6 +57,8 @@ describe('buildEntryActions', () => {
     onShare: noop,
     onDownload: noop,
     onRename: noop,
+    onDuplicate: noop,
+    onCopy: noop,
     onToggleStar: noop,
     onDelete: noop,
   };
@@ -65,12 +67,12 @@ describe('buildEntryActions', () => {
 
   it('includes preview for an image file the user owns', () => {
     const keys = buildEntryActions(makeFile(), baseContext).map((item) => item.key);
-    expect(keys).toEqual(['preview', 'details', 'download', 'share', 'rename', 'star', 'similar', 'delete']);
+    expect(keys).toEqual(['preview', 'details', 'download', 'share', 'rename', 'duplicate', 'copy', 'star', 'similar', 'delete']);
   });
 
   it('omits preview for a non-image file', () => {
     const keys = buildEntryActions(makeFile({ mime_type: 'application/pdf' }), baseContext).map((item) => item.key);
-    expect(keys).toEqual(['details', 'download', 'share', 'rename', 'star', 'similar', 'delete']);
+    expect(keys).toEqual(['details', 'download', 'share', 'rename', 'duplicate', 'copy', 'star', 'similar', 'delete']);
   });
 
   it('omits share for a file the user does not own', () => {
@@ -78,9 +80,9 @@ describe('buildEntryActions', () => {
     expect(keys).not.toContain('share');
   });
 
-  it('folders get open + details + share + rename + star + delete, no preview/download', () => {
+  it('folders get open + details + share + rename + copying + star + delete, no preview/download', () => {
     const keys = buildEntryActions(makeFolder(), baseContext).map((item) => item.key);
-    expect(keys).toEqual(['open', 'details', 'share', 'rename', 'star', 'delete']);
+    expect(keys).toEqual(['open', 'details', 'share', 'rename', 'duplicate', 'copy', 'star', 'delete']);
   });
 
   it('marks download hidden when forbidden', () => {
@@ -102,6 +104,13 @@ describe('buildEntryActions', () => {
     const items = buildEntryActions(makeFolder(), baseContext);
     const del = items.find((item) => item.key === 'delete');
     expect(del?.hidden).toBe(true);
+  });
+
+  it.each([makeFile(), makeFolder()])('offers both ways to copy a $kind, unless downloading it is forbidden', (entry) => {
+    const copyItems = () => buildEntryActions(entry, baseContext).filter(({ key }) => key === 'duplicate' || key === 'copy');
+    expect(copyItems().map(({ hidden }) => hidden)).toEqual([false, false]);
+    markForbidden(entry.kind, 'download', entry.id);
+    expect(copyItems().map(({ hidden }) => hidden)).toEqual([true, true]);
   });
 
   it('star label reflects is_starred', () => {

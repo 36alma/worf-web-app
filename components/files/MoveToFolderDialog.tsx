@@ -15,11 +15,16 @@ export interface MoveToFolderDialogProps {
   title: string;
   scope: FileScope;
   groupId?: string;
-  /** The folder being moved (if a folder) — its own subtree is skipped client-side. */
-  excludeFolderId?: string | null;
-  onSelect: (targetFolderId: string | null) => Promise<void>;
+  confirmLabel: string;
+  /** The folders being moved or copied: they cannot go into themselves, so they are not listed. */
+  excludedFolders?: readonly FolderListEntry[];
+  /** `names` are those of the entries that are in the target already. */
+  onSelect: (targetFolderId: string | null, names: string[]) => Promise<void>;
   onClose: () => void;
 }
+
+/** Not by id: that is encrypted afresh in every response. */
+const isSameFolder = (a: FolderListEntry, b: FolderListEntry) => a.created_at === b.created_at && a.name === b.name;
 
 /**
  * One entry in the navigation history: `id: null` represents the root. We
@@ -35,16 +40,17 @@ interface FolderStackEntry {
   name: string;
 }
 
-export default function MoveToFolderDialog({ open, title, scope, groupId, excludeFolderId, onSelect, onClose }: MoveToFolderDialogProps) {
+export default function MoveToFolderDialog({ open, title, scope, groupId, confirmLabel, excludedFolders = [], onSelect, onClose }: MoveToFolderDialogProps) {
   const t = useTranslations('files');
   const tf = useTranslations('folders');
   const [folderStack, setFolderStack] = useState<FolderStackEntry[]>([{ id: null, name: tf('moveDialog.root') }]);
-  const [subfolders, setSubfolders] = useState<FolderListEntry[]>([]);
+  const [content, setContent] = useState<{ subfolders: FolderListEntry[]; names: string[] }>({ subfolders: [], names: [] });
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const currentFolder = folderStack[folderStack.length - 1];
   const currentFolderId = currentFolder.id;
+  const subfolders = content.subfolders.filter((folder) => !excludedFolders.some((excluded) => isSameFolder(folder, excluded)));
 
   useEffect(() => {
     if (!open) return;
@@ -53,17 +59,25 @@ export default function MoveToFolderDialog({ open, title, scope, groupId, exclud
 
   useEffect(() => {
     if (!open) return;
+    let isCurrent = true;
     setIsLoading(true);
+    setContent({ subfolders: [], names: [] });
     listFolder({ folder_id: currentFolderId, scope, group_id: scope === 'group' ? groupId : undefined, limit: 100 })
-      .then((response) => setSubfolders(response.data.subfolders.filter((f) => f.id !== excludeFolderId)))
-      .catch((error) => toast.error(translateFolderApiError(tf, error, 'errors.default')))
-      .finally(() => setIsLoading(false));
-  }, [open, currentFolderId, scope, groupId, excludeFolderId, tf]);
+      .then(({ data }) => {
+        if (!isCurrent) return;
+        setContent({ subfolders: data.subfolders, names: [...data.subfolders.map((folder) => folder.name), ...data.files.map((file) => file.original_name)] });
+      })
+      .catch((error) => isCurrent && toast.error(translateFolderApiError(tf, error, 'errors.default')))
+      .finally(() => isCurrent && setIsLoading(false));
+    return () => {
+      isCurrent = false;
+    };
+  }, [open, currentFolderId, scope, groupId, tf]);
 
   const handleConfirm = async () => {
     setIsSubmitting(true);
     try {
-      await onSelect(currentFolderId);
+      await onSelect(currentFolderId, content.names);
       onClose();
     } finally {
       setIsSubmitting(false);
@@ -103,7 +117,7 @@ export default function MoveToFolderDialog({ open, title, scope, groupId, exclud
         </div>
         <div className="flex justify-end gap-3 pt-2">
           <Button type="button" variant="secondary" onClick={onClose} disabled={isSubmitting}>{t('upload.cancel')}</Button>
-          <Button type="button" variant="primary" loading={isSubmitting} onClick={() => void handleConfirm()}>{tf('moveDialog.confirm')}</Button>
+          <Button type="button" variant="primary" loading={isSubmitting} disabled={isLoading} onClick={() => void handleConfirm()}>{confirmLabel}</Button>
         </div>
       </div>
     </Modal>

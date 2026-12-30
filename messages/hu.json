@@ -1137,6 +1137,28 @@
       "shareSummary": "{succeeded}/{total} fájl megosztva.",
       "shareFailedDetail": "Sikertelen elemek: {items}"
     },
+    "copy": {
+      "action": "Másolás",
+      "duplicate": "Másolat készítése",
+      "confirm": "Másolás ide",
+      "nameSuffix": "másolat",
+      "inProgress": "Másolás folyamatban…",
+      "inProgressMany": "Másolás folyamatban… ({done}/{total})",
+      "success": "A másolat elkészült.",
+      "summary": "{succeeded}/{total} elem átmásolva.",
+      "notRenamed": "{count, plural, one {A másolatot} other {# másolatot}} nem sikerült átnevezni, ezért az eredeti nevét viseli.",
+      "tooMany": "Egyszerre legfeljebb {max} fájl és {max} mappa másolható.",
+      "errors": {
+        "forbidden": "Nincs jogosultságod a másoláshoz vagy a célmappához.",
+        "notFound": "Az elem vagy a célmappa már nem érhető el.",
+        "notAllowedHere": "Ide nem másolható: a célmappa máshová tartozik, magában a másolt mappában van, vagy túl mélyre kerülne a tartalom.",
+        "storageFull": "Nincs elég szabad tárhely a másolathoz.",
+        "groupStorageFull": "A csoportnak nincs elég szabad tárhelye a másolathoz.",
+        "rateLimited": "Túl sok másolás rövid idő alatt. Próbáld újra néhány perc múlva.",
+        "uncertain": "Nem érkezett válasz a másolásról, de lehet, hogy elkészült. Nézd meg a célmappát, mielőtt újra próbálod.",
+        "failed": "A másolás nem sikerült."
+      }
+    },
     "trash": {
       "title": "Lomtár",
       "table": {

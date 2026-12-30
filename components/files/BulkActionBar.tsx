@@ -1,9 +1,10 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { Download, FolderInput, Trash2, Users, X } from 'lucide-react';
+import { Copy, Download, FolderInput, Trash2, Users, X } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { useLingering } from '@/hooks/useLingering';
+import { MAX_COPIES_AT_ONCE } from './copyEntries';
 
 const MAX_BULK_SHARE_COUNT = 100;
 
@@ -16,6 +17,9 @@ export interface BulkActionBarProps {
   onShareAll: () => void;
   /** Unlike share/download, bulk move applies to both files AND folders in the selection — no count cap. */
   onMoveAll: () => void;
+  onCopyAll: () => void;
+  /** More is selected than the server would copy in one go. */
+  tooManyForCopy: boolean;
   onClear: () => void;
   isBusy?: boolean;
 }
@@ -27,12 +31,13 @@ export default function BulkActionBar(props: BulkActionBarProps) {
   const shown = useLingering(isOpen && props);
   if (!shown) return null;
 
-  const { count, shareableCount, onDownloadAll, onDeleteAll, onShareAll, onMoveAll, onClear, isBusy } = shown;
+  const { count, shareableCount, onDownloadAll, onDeleteAll, onShareAll, onMoveAll, onCopyAll, tooManyForCopy, onClear, isBusy } = shown;
   const tooManyForShare = shareableCount > MAX_BULK_SHARE_COUNT;
   const actions = [
     { key: 'download', icon: Download, label: t('bulk.download'), onClick: onDownloadAll },
     { key: 'share', icon: Users, label: t('bulk.share'), onClick: onShareAll, problem: tooManyForShare ? t('bulk.tooManyForShare') : undefined },
     { key: 'move', icon: FolderInput, label: t('bulk.move'), onClick: onMoveAll },
+    { key: 'copy', icon: Copy, label: t('copy.action'), onClick: onCopyAll, problem: tooManyForCopy ? t('copy.tooMany', { max: MAX_COPIES_AT_ONCE }) : undefined },
     { key: 'delete', icon: Trash2, label: t('bulk.delete'), onClick: onDeleteAll },
   ];
 
@@ -40,15 +45,15 @@ export default function BulkActionBar(props: BulkActionBarProps) {
     <div data-state={isOpen ? 'open' : 'closed'} className="floating-panel fixed inset-x-0 bottom-[calc(16px+var(--safe-bottom))] z-40 flex justify-center px-4 max-md:px-2">
       {/* Phones get the bar in full width and the actions without their labels: with those it was far wider than the screen. */}
       <div className="flex min-w-0 items-center gap-3 overflow-x-auto rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-elevated)] px-4 py-2.5 shadow-2xl max-md:w-full max-md:gap-1 max-md:px-2 max-md:py-1">
-        <span className="shrink-0 text-sm text-[var(--text-primary)] max-md:mr-auto max-md:pl-2">{t('bulk.selectedCount', { count })}</span>
-        <div className="flex min-w-0 items-center gap-2 max-md:gap-0">
+        <span className="shrink-0 text-sm text-[var(--text-primary)] max-md:mr-auto max-md:min-w-0 max-md:shrink max-md:truncate max-md:pl-2">{t('bulk.selectedCount', { count })}</span>
+        <div className="flex min-w-0 items-center gap-2 max-md:shrink-0 max-md:gap-0">
           {actions.map(({ key, icon: Icon, label, onClick, problem }) => (
             <Button
               key={key}
               type="button"
               variant={key === 'delete' ? 'danger' : 'secondary'}
               size="sm"
-              className="max-md:h-11 max-md:w-11 max-md:border-transparent max-md:px-0 md:shrink-0"
+              className="max-md:h-11 max-md:w-11 max-[359px]:w-9 max-md:border-transparent max-md:px-0 md:shrink-0"
               onClick={onClick}
               disabled={isBusy || problem !== undefined}
               title={problem}

@@ -1,4 +1,4 @@
-import { CircleCheck, Download, Eye, FileText, FolderOpen, Pencil, ScanSearch, Share2, Star, Trash2 } from 'lucide-react';
+import { CircleCheck, Copy, CopyPlus, Download, Eye, FileText, FolderOpen, Pencil, ScanSearch, Share2, Star, Trash2 } from 'lucide-react';
 import type { ActionMenuItem } from './EntryActionsMenu';
 import type { FileEntry, FsEntry } from './entryTypes';
 import { isForbidden } from '@/lib/permissions/filesGuard';
@@ -27,6 +27,10 @@ export interface EntryActionsContext {
   onShare: (entry: FsEntry) => void;
   onDownload: (entry: FsEntry) => void;
   onRename: (entry: FsEntry) => void;
+  /** Makes a copy next to the original. */
+  onDuplicate: (entry: FsEntry) => void;
+  /** Asks for a folder to copy to. */
+  onCopy: (entry: FsEntry) => void;
   onToggleStar: (entry: FsEntry) => void;
   /** Left out where entries cannot be selected, or for one that already is. */
   onSelect?: (entry: FsEntry) => void;
@@ -88,6 +92,23 @@ export function buildEntryActions(entry: FsEntry, ctx: EntryActionsContext): Act
     onSelect: () => ctx.onRename(entry),
     hidden: isForbidden(scope, 'edit', entry.id),
   });
+
+  items.push(
+    {
+      key: 'duplicate',
+      label: ctx.t('copy.duplicate'),
+      icon: <CopyPlus size={16} strokeWidth={1.75} />,
+      onSelect: () => ctx.onDuplicate(entry),
+      hidden: isForbidden(scope, 'download', entry.id),
+    },
+    {
+      key: 'copy',
+      label: ctx.t('copy.action'),
+      icon: <Copy size={16} strokeWidth={1.75} />,
+      onSelect: () => ctx.onCopy(entry),
+      hidden: isForbidden(scope, 'download', entry.id),
+    }
+  );
 
   items.push({
     key: 'star',

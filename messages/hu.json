@@ -2211,6 +2211,16 @@
         "created_at": "Létrehozva",
         "actions": "Műveletek"
       },
+      "details": {
+        "open": "Részletek",
+        "title": "OAuth kliens részletei",
+        "client_id": "Kliensazonosító",
+        "token_endpoint_auth_method": "Hitelesítés a token végponton",
+        "grant_types": "Engedélyezési típusok",
+        "scopes": "Hatókörök",
+        "redirect_uris": "Átirányítási címek",
+        "client_id_issued_at": "Azonosító kiadva"
+      },
       "cimd": {
         "title": "CIMD kliens denylist",
         "hint": "Csak akkor releváns, ha a szerveren az OAUTH_CIMD_ENABLED be van kapcsolva. A tiltás a client_id URL-hez már kiadott összes access/refresh tokent is visszavonja; a feloldás csak a jövőbeli kéréseket engedi újra, a korábban visszavont tokeneket nem állítja vissza.",

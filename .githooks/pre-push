@@ -1,0 +1,3 @@
+#!/bin/sh
+# The same checks as in CI, apart from the build.
+exec npm run check

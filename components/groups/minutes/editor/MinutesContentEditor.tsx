@@ -41,7 +41,6 @@ export default function MinutesContentEditor({groupId, minutesId, value, onChang
   // them on mount), so anything that changes is read through `live`. `live` is created in the SAME
   // memo as the extensions: paired by construction (separate refs can diverge under StrictMode's
   // double render, leaving the extension reading a catalog nobody updates).
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   const {extraExtensions, live} = useMemo(() => {
     const live = {commands: [] as PaletteCommand[], openChip: (_ref: ChipRef) => {}};
     return {
@@ -56,6 +55,7 @@ export default function MinutesContentEditor({groupId, minutesId, value, onChang
         CommandChip.configure({onOpen: (ref) => live.openChip(ref)})
       ]
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   live.openChip = (ref) => openChip(ref);
 

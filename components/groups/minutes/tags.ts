@@ -31,7 +31,6 @@ export function parseTagInput(raw: string, existing: readonly string[] = []): st
 /** `null` when the tag would be accepted (non-empty, ≤ 50 chars, no control characters). */
 export function validateTag(tag: string): 'invalid' | null {
   if (!tag || tag.length > MINUTES_TAG_MAX_LENGTH || tag.toLowerCase().length > MINUTES_TAG_MAX_LENGTH) return 'invalid';
-  // eslint-disable-next-line no-control-regex
   return /[\u0000-\u001f\u007f-\u009f]/.test(tag) ? 'invalid' : null;
 }
 

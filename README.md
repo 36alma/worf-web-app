@@ -64,7 +64,10 @@ Variables starting with `NEXT_PUBLIC_` are sent to the browser. Never put a secr
 | `npm run build` | Production build |
 | `npm start` | Serves the production build |
 | `npm test` | Runs the tests |
-| `npx tsc --noEmit` | Type check |
+| `npm run test:coverage` | Runs the tests and fails if a script is not covered well enough |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | Type check |
+| `npm run check` | Lint, type check and tests with coverage, as in CI |
 
 ## Documentation
 

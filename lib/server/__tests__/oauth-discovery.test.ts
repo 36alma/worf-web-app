@@ -46,6 +46,13 @@ describe('oauth-discovery', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('needs an API, and a document it can read', async () => {
+    global.fetch = vi.fn().mockResolvedValue(new Response('<html>')) as unknown as typeof fetch;
+    await expect(getAuthServerMetadata()).rejects.toThrow(/missing required fields/);
+    process.env.WORF_API_URL = '';
+    await expect(getAuthServerMetadata()).rejects.toThrow('WORF_API_URL is not configured');
+  });
+
   it('throws when the metadata document is unreachable', async () => {
     global.fetch = vi
       .fn()

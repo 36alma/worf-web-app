@@ -1,4 +1,4 @@
-import {describe, expect, it, vi} from 'vitest';
+import {describe, expect, it} from 'vitest';
 import {translateApiError} from '../apiError';
 
 function fakeTranslator(known: Record<string, string>) {

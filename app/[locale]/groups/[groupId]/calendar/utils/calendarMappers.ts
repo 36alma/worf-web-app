@@ -255,12 +255,13 @@ export const toInputValue = (iso: string | null, allDay: boolean) => {
     return '';
   }
 
-  if (allDay) {
-    return date.toISOString().slice(0, 10);
+  // A day without a time is the same day everywhere. Parsed, it would be midnight in UTC.
+  if (allDay && /^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+    return iso;
   }
 
   const offset = date.getTimezoneOffset() * 60000;
-  return new Date(date.getTime() - offset).toISOString().slice(0, 16);
+  return new Date(date.getTime() - offset).toISOString().slice(0, allDay ? 10 : 16);
 };
 
 export const toIsoValue = (value: string, allDay: boolean) => {
@@ -308,8 +309,8 @@ export const getInitialEventFormValues = (
     name: '',
     kind: 'event',
     allDay,
-    startAt: toInputValue(initialStart.toISOString(), allDay),
-    endAt: toInputValue(initialEnd.toISOString(), allDay),
+    startAt: toInputValue(range?.startAt ?? initialStart.toISOString(), allDay),
+    endAt: toInputValue(range?.endAt ?? initialEnd.toISOString(), allDay),
     location: '',
     timezone: fallbackTimezone,
     repeatEnabled: false,

@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {sanitizeFilename} from '../formatFiles';
+import {formatFileSize, formatMimeType, formatUploadedAt, getFileCategory, sanitizeFilename} from '../formatFiles';
 
 describe('sanitizeFilename', () => {
   it('strips accents to their base ASCII letter', () => {
@@ -16,5 +16,55 @@ describe('sanitizeFilename', () => {
 
   it('leaves an already-valid name untouched', () => {
     expect(sanitizeFilename('Invoice (2026).pdf')).toBe('Invoice (2026).pdf');
+  });
+});
+
+describe('formatFileSize', () => {
+  it.each([
+    [null, '-'],
+    [Number.NaN, '-'],
+    [0, '0 B'],
+    [1023, '1023 B'],
+    [1024, '1.0 KB'],
+    [1536, '1.5 KB'],
+    [10 * 1024, '10 KB'],
+    [5 * 1024 ** 2, '5.0 MB'],
+    [3 * 1024 ** 3, '3.0 GB'],
+    [5000 * 1024 ** 4, '5000 TB']
+  ])('%s → %s', (bytes, label) => {
+    expect(formatFileSize(bytes)).toBe(label);
+  });
+});
+
+describe('formatMimeType', () => {
+  it.each([
+    [null, '-'],
+    ['', '-'],
+    ['application/pdf', 'PDF'],
+    ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'DOCX'],
+    ['image/heic', 'HEIC'],
+    ['application/x-unknown', 'application/x-unknown']
+  ])('%s → %s', (type, label) => {
+    expect(formatMimeType(type)).toBe(label);
+  });
+});
+
+describe('formatUploadedAt', () => {
+  it('formats a date, and shows anything else as it came', () => {
+    const iso = '2026-01-02T03:04:05Z';
+    expect(formatUploadedAt(iso)).toBe(new Date(iso).toLocaleString());
+    expect(formatUploadedAt('yesterday')).toBe('yesterday');
+  });
+});
+
+describe('getFileCategory', () => {
+  it.each([
+    [null, 'other'],
+    ['image/png', 'image'],
+    ['text/csv', 'spreadsheet'],
+    ['application/pdf', 'document'],
+    ['application/zip', 'other']
+  ])('%s is %s', (type, category) => {
+    expect(getFileCategory(type)).toBe(category);
   });
 });

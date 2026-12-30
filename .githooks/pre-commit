@@ -1,0 +1,14 @@
+#!/bin/sh
+# Checks the changed files only, so that a commit stays quick. The whole project is checked before a push.
+set -e
+
+changed() {
+  git diff --cached --name-only --diff-filter=ACMR -z -- '*.ts' '*.tsx' '*.mjs'
+}
+
+[ -n "$(changed | tr '\0' ' ')" ] || exit 0
+
+echo "pre-commit: lint"
+changed | xargs -0 npx --no-install eslint --max-warnings 0 --no-warn-ignored
+echo "pre-commit: tests of the changed files"
+changed | xargs -0 npx --no-install vitest related --run --passWithNoTests

@@ -19,10 +19,14 @@ See [Getting started](README.md#getting-started) in the README.
 Run these before you open a pull request. CI runs the same ones.
 
 ```bash
-npx tsc --noEmit
-npm test
+npm run check   # lint, type check, tests with coverage
 npm run build
 ```
+
+`npm install` also sets up Git hooks from `.githooks/`. Before a commit they lint the changed files and run the tests related to them, and before a push they run `npm run check`. In an emergency, `--no-verify` skips them, but not CI.
+
+- **Tests:** every `.ts` script needs unit tests, in a `__tests__` folder next to it. Each file has to reach the thresholds in `vitest.config.ts`, so a new script without tests fails. Components (`.tsx`) are not measured, but test their behavior where it matters.
+- **Lint:** every rule is an error. Older problems are listed in `eslint-suppressions.json`. Do not add to it. After fixing one of them, run `npm run lint -- --prune-suppressions`.
 
 ## Pull requests
 

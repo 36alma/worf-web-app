@@ -32,6 +32,13 @@ describe('mcp-discovery', () => {
     expect(fetchMock.mock.calls[0][0].toString()).toBe('https://worf.vaultdrive.eu/.well-known/mcp');
   });
 
+  it('needs an API, and a document it can read', async () => {
+    global.fetch = vi.fn().mockResolvedValue(new Response('<html>')) as unknown as typeof fetch;
+    await expect(getMcpServers()).rejects.toThrow(/no mcpServers entries/);
+    process.env.WORF_API_URL = '';
+    await expect(getMcpServers()).rejects.toThrow('WORF_API_URL is not configured');
+  });
+
   it('caches the metadata across calls', async () => {
     const fetchMock = vi.fn().mockResolvedValue({ok: true, status: 200, json: async () => METADATA});
     global.fetch = fetchMock as unknown as typeof fetch;

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React, {StrictMode} from 'react';
 import {describe, it, expect, vi, beforeAll} from 'vitest';
-import {render, waitFor, act} from '@testing-library/react';
+import {render, act} from '@testing-library/react';
 
 vi.mock('next-intl', () => ({
   useTranslations: () => Object.assign((k: string) => k, {has: () => false}),

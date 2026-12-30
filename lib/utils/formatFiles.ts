@@ -1,3 +1,5 @@
+import {SAFE_FILENAME_PATTERN} from '@/lib/validation/patterns';
+
 /** Format a byte count as a short human-readable size string, e.g. "1.2 MB". */
 export function formatFileSize(bytes: number | null): string {
   if (bytes === null || Number.isNaN(bytes)) {
@@ -88,14 +90,18 @@ export function getFileCategory(mimeType: string | null): FileCategory {
 }
 
 /**
- * Best-effort client-side cleanup for filenames the backend would reject
- * (accented characters, disallowed symbols, path separators). Strips
- * diacritics via Unicode NFD decomposition, then replaces any character
- * outside [a-zA-Z0-9._-()\s] with "_". Does not guarantee the backend will
- * accept the result (length/emptiness are not re-checked here) — callers
- * still run it through `filenameSchema` afterwards.
+ * Best-effort client-side cleanup for names the backend would reject. Hungarian
+ * letters stay; other accented letters lose their accent, and every other
+ * disallowed character becomes "_". Consecutive dots, refused as path
+ * traversal, become one. Length and emptiness are not handled here — callers
+ * still run the result through `filenameSchema`.
  */
 export function sanitizeFilename(name: string): string {
-  const withoutAccents = name.normalize('NFD').replace(/[̀-ͯ]/g, '');
-  return withoutAccents.replace(/[^a-zA-Z0-9._\-\s()]/g, '_');
+  return Array.from(name.normalize('NFC'), (char) => {
+    if (SAFE_FILENAME_PATTERN.test(char)) return char;
+    const base = char.normalize('NFD').replace(/\p{M}/gu, '');
+    return base === '' || SAFE_FILENAME_PATTERN.test(base) ? base : '_';
+  })
+    .join('')
+    .replace(/\.{2,}/g, '.');
 }

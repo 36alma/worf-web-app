@@ -3,8 +3,10 @@ import {
   EMAIL_PATTERN,
   FULL_NAME_PATTERN,
   SAFE_FILENAME_PATTERN,
-  FILENAME_TRAVERSAL_TOKENS
+  FILENAME_TRAVERSAL_TOKENS,
+  MAX_FILENAME_LENGTH
 } from './patterns';
+import {filenameLength} from './filename';
 import {checkPasswordRules, PASSWORD_RULE_IDS} from './password';
 
 /**
@@ -48,8 +50,12 @@ export const passwordSchema = z.string().superRefine((value, ctx) => {
   }
 });
 
+/** Fájl- és mappanév, a backend `validate_safe_name` ellenőrzésével egyezően; a nevet NFC alakban adja vissza. */
 export const filenameSchema = z
   .string()
+  .normalize('NFC')
+  .refine((value) => value.trim() !== '', {message: 'required'})
+  .refine((value) => filenameLength(value) <= MAX_FILENAME_LENGTH, {message: 'too_long'})
   .refine((value) => SAFE_FILENAME_PATTERN.test(value), {message: 'filename_invalid'})
   .refine(
     (value) => !FILENAME_TRAVERSAL_TOKENS.some((token) => value.includes(token)),

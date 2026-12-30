@@ -78,6 +78,7 @@ describe('SAFE_FILENAME_PATTERN', () => {
   it('elfogadja a biztonságos fájlneveket', () => {
     expect(SAFE_FILENAME_PATTERN.test('report (final).pdf')).toBe(true);
     expect(SAFE_FILENAME_PATTERN.test('photo_2024.jpg')).toBe(true);
+    expect(SAFE_FILENAME_PATTERN.test('árvíztűrő TÜKÖRFÚRÓGÉP.pdf')).toBe(true);
   });
 
   it('elutasítja a nem engedélyezett karaktereket', () => {

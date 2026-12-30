@@ -43,10 +43,14 @@ export const PASSWORD_SYMBOL = /[^\p{L}\p{N}_\s]/u;
 export const PASSWORD_MIN_LENGTH = 8;
 
 /**
- * Fájlnév — a backend `^[a-zA-Z0-9._\-\s()]+$` mintája (files.py).
+ * Fájl- és mappanév — a backend `_NAME_RE` mintája, a magyar ékezetes betűkkel.
+ * Összetett (NFC) alakú nevet vár, a backend is azt vizsgálja.
  * A path-traversal ellenőrzés NEM a regex része — külön a FILENAME_TRAVERSAL_TOKENS-szel.
  */
-export const SAFE_FILENAME_PATTERN = /^[a-zA-Z0-9._\-\s()]+$/;
+export const SAFE_FILENAME_PATTERN = /^[a-zA-Z0-9áéíóöőúüűÁÉÍÓÖŐÚÜŰ._\-\s()]+$/;
+
+/** Egy fájl- vagy mappanév legnagyobb hossza (kódpontban, NFC alakban). */
+export const MAX_FILENAME_LENGTH = 255;
 
 /** Path-traversal / könyvtár-elválasztó tokenek, amiket a fájlnév nem tartalmazhat. */
 export const FILENAME_TRAVERSAL_TOKENS = ['..', '/', '\\'] as const;

@@ -15,6 +15,10 @@ describe('resolveSameOrigin', () => {
       expect(resolveSameOrigin(path, origin)).toBeNull();
     }
   );
+
+  it('refuses everything when the origin itself is not valid', () => {
+    expect(resolveSameOrigin('/hu', 'not an origin')).toBeNull();
+  });
 });
 
 describe('safeLocale', () => {

@@ -1137,6 +1137,28 @@
       "shareSummary": "{succeeded}/{total} files shared.",
       "shareFailedDetail": "Failed items: {items}"
     },
+    "copy": {
+      "action": "Copy",
+      "duplicate": "Make a copy",
+      "confirm": "Copy here",
+      "nameSuffix": "copy",
+      "inProgress": "Copying…",
+      "inProgressMany": "Copying… ({done}/{total})",
+      "success": "The copy is ready.",
+      "summary": "{succeeded}/{total} items copied.",
+      "notRenamed": "{count, plural, one {The copy} other {# copies}} could not be renamed and kept the original name.",
+      "tooMany": "At most {max} files and {max} folders can be copied at once.",
+      "errors": {
+        "forbidden": "You do not have permission to copy this or to add to the target folder.",
+        "notFound": "The item or the target folder is no longer available.",
+        "notAllowedHere": "It cannot be copied here: the target belongs elsewhere, is inside the copied folder, or the content would be nested too deep.",
+        "storageFull": "Not enough free storage for the copy.",
+        "groupStorageFull": "The group does not have enough free storage for the copy.",
+        "rateLimited": "Too many copies in a short time. Please try again in a few minutes.",
+        "uncertain": "There was no answer about the copy, but it may have been made. Check the target folder before trying again.",
+        "failed": "The copy failed."
+      }
+    },
     "trash": {
       "title": "Trash",
       "table": {

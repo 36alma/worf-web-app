@@ -280,6 +280,8 @@ tartalmazza.
 - Ha a generálás sikertelen volt (sérült aloldali formátum, timeout): `202`,
   `{ "status": "failed" }` – **az eredeti fájl ekkor is letölthető**, csak
   derivált nincs. A frontend ilyenkor essen vissza egy generikus fájl-ikonra.
+- Fájlmásolatnak (`files/copy`) nincs deriváltja, és nem is lesz: `202`,
+  `{ "status": "none" }`. Erre nem szabad pollozni, típusikon kell helyette.
 - `Cache-Control: private, max-age=86400` fejléccel jön – böngésző-cache-elhető.
 
 **Frontend polling-javaslat:** feltöltés után, ha `thumbnail_status ===
@@ -305,6 +307,11 @@ Megjegyzések:
   egyeznie kell a fájléval, különben `409 Folder scope/group_id must match...`.
 - Másolásnál a másolat **az aktuális hívó lesz a tulajdonosa** (nem az eredeti
   owner), és tényleges tárolói bájt-másolás történik (nem csak DB-referencia).
+- Csoportos fájl másolásához a `can_download` mellett csoporttagság is kell.
+- A másolat neve az eredetié (a szerver az azonos nevet nem tiltja); a
+  megosztások, nyilvános linkek és csillagozások nem másolódnak.
+- A kliens másolási szabályai (egyesével, újrapróbálás nélkül, foglalt névnél
+  "(másolat)" utótag) a `components/files/copyEntries.ts`-ben vannak.
 - A törlés **soft delete** (`deleted_at` beállítása) – lásd 4. pont (kuka).
 
 ---
@@ -364,6 +371,7 @@ Mappákra ugyanez: `POST /v1/folders/audit/log`, action-ök:
 | `POST /v1/folders/create` | `{ Bearer, name, scope="private", group_id?, parent_folder_id? }` | `FolderCreateResponse { folder_id, name, scope, parent_folder_id, created_at }` |
 | `POST /v1/folders/rename` | `{ Bearer, folder_id, name }` | `{ folder_id, name }` |
 | `POST /v1/folders/move` | `{ Bearer, folder_id, new_parent_folder_id? }` | `{ folder_id, parent_folder_id }` |
+| `POST /v1/folders/copy` | `{ Bearer, folder_id, target_folder_id? }` | `{ folder_id (új), name, parent_folder_id, folder_count, file_count, size_bytes }` |
 | `POST /v1/folders/metadata` | `{ Bearer, folder_id }` | `FolderMetadataResponse { folder_id, name, scope, is_owner, parent_folder_id, created_at, is_starred }` |
 | `POST /v1/folders/list` | `{ Bearer, folder_id?, scope="private", group_id?, offset=0, limit=20 }` | lásd lent |
 | `POST /v1/folders/delete` | `{ Bearer, folder_id }` | `{ folder_id, message }` (kaszkád soft delete) |
@@ -380,6 +388,19 @@ Mappákra ugyanez: `POST /v1/folders/audit/log`, action-ök:
   `409 Cannot move a folder into itself or one of its descendants.`
 - Ugyanaz a scope/group_id-egyezés + mélységkorlát + `can_upload` ellenőrzés,
   mint létrehozáskor.
+
+**Mappa-másolás szabályai:**
+- A forráson `can_download` (csoportos mappánál csoporttagság is), a célmappán
+  `can_upload` jogkör kell. `target_folder_id: null` = gyökér.
+- A teljes tartalmat másolja, a bélyegképekkel együtt; a kukában lévő elemek és
+  a be nem fejezett feltöltések kimaradnak. Mindent vagy semmit: hiba esetén
+  (`500 Folder copy failed.`) nem marad félkész mappa.
+- A `folder_count` a másolt gyökérmappát is tartalmazza.
+- Szinkron, a válasz a másolás végén jön, folyamatjelző végpont nincs.
+- Minden `409` üzenete `Business rule violation.` (eltérő scope/csoport, önmagába
+  vagy almappájába másolás, 20 szintnél mélyebb eredmény), ezért a célválasztó
+  a forrásmappát eleve nem kínálja fel. A mappát név és `created_at` alapján
+  ismeri fel, mert az azonosító minden válaszban más.
 
 **`POST /v1/folders/list` válasz** (`FolderListResponse`):
 ```json
@@ -629,6 +650,7 @@ POST /storage/limit/group              – [admin] csoport-tárhelykorlát beál
 POST /create                           – mappa létrehozása
 POST /rename                           – átnevezés
 POST /move                             – áthelyezés
+POST /copy                             – másolás a teljes tartalommal
 POST /metadata                         – egy mappa metaadata
 POST /list                             – mappa tartalma (almappák + fájlok egyben)
 POST /delete                           – kukába dobás (kaszkád)

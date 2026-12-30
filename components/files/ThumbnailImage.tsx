@@ -51,8 +51,9 @@ export default function ThumbnailImage({ fileId, contentKey = fileId, mimeType, 
         }
 
         if (response.status === 202) {
-          const body = (await response.json()) as {status: 'pending' | 'failed'};
-          if (body.status === 'failed' || Date.now() - startedAt > POLL_TIMEOUT_MS) {
+          const body = (await response.json()) as {status: 'pending' | 'failed' | 'none'};
+          // 'none' is final too: a copied file has no thumbnail and never gets one.
+          if (body.status !== 'pending' || Date.now() - startedAt > POLL_TIMEOUT_MS) {
             setState('failed');
             return;
           }

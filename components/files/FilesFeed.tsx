@@ -53,12 +53,13 @@ import StorageUsageBar from '@/components/files/StorageUsageBar';
 import ShareModal from '@/components/files/ShareModal';
 import BulkShareDialog from '@/components/files/BulkShareDialog';
 import MoveToFolderDialog from '@/components/files/MoveToFolderDialog';
+import { announceFilesChanged, copyEntries, onFilesChanged, tooManyToCopy } from '@/components/files/copyEntries';
 import { buildEntryActions, isPreviewable } from '@/components/files/entryActions';
 import type { ShortcutAction } from '@/components/files/selection';
 import { MOUSE_DRAG_PX, useEntrySelection } from '@/components/files/useEntrySelection';
 import { useFilesShortcuts } from '@/components/files/useFilesShortcuts';
 import { useViewMode, type ViewMode } from '@/components/files/useViewMode';
-import { entryKey, getEntryName, toFileEntries, toFolderEntries, type FileEntry, type FsEntry } from '@/components/files/entryTypes';
+import { entryKey, getEntryName, toFileEntries, toFolderEntries, type FileEntry, type FolderEntry, type FsEntry } from '@/components/files/entryTypes';
 
 type CategoryFilter = FileCategory | 'all';
 
@@ -79,6 +80,8 @@ export interface FilesFeedProps {
 }
 
 const PAGE_SIZE = 20;
+
+const foldersOf = (items: readonly FsEntry[]) => items.filter((entry): entry is FolderEntry => entry.kind === 'folder');
 
 /** An entry dropped on a folder shrinks into it. By default it would fly back to its place, as if the move had failed. */
 const DROP_INTO_FOLDER: DropAnimation = {
@@ -122,6 +125,9 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
   /** Stars on their way to the server, by `entryKey`: shown at once, until the reloaded list is here. */
   const [savingStars, setSavingStars] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [isBulkMoveOpen, setIsBulkMoveOpen] = useState(false);
+  /** What the folder picker for copying is open for. */
+  const [copyItems, setCopyItems] = useState<FsEntry[] | null>(null);
+  const shownCopyItems = useLingering(copyItems);
   const [isBulkShareOpen, setIsBulkShareOpen] = useState(false);
   const [isBulkDeleteConfirmOpen, setIsBulkDeleteConfirmOpen] = useState(false);
   const [isBulkBusy, setIsBulkBusy] = useState(false);
@@ -196,6 +202,15 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
     return refetch();
   };
 
+  useEffect(
+    () =>
+      onFilesChanged(() => {
+        setStorageRefreshKey((current) => current + 1);
+        void refetch();
+      }),
+    [refetch]
+  );
+
   const uploadQueue = useUploadQueue({
     mode,
     groupId,
@@ -258,6 +273,28 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
       else toast.error(summary);
       selection.clear();
       await refetch();
+    });
+
+  /** Runs on while the user does something else: a large folder takes long. The entries are busy until then. */
+  const copyTo = (items: FsEntry[], targetFolderId: string | null, takenNames: string[]) =>
+    runBusy(items.map(entryKey), async () => {
+      const total = items.length;
+      const progress = (done: number) => (total === 1 ? t('copy.inProgress') : t('copy.inProgressMany', { done, total }));
+      const id = toast.loading(progress(0));
+      const { copied, notRenamed, problems } = await copyEntries(items, {
+        targetFolderId,
+        takenNames,
+        label: t('copy.nameSuffix'),
+        onProgress: (done) => toast.loading(progress(done), { id }),
+      });
+      const messages = [
+        ...(total > 1 ? [t('copy.summary', { succeeded: copied, total })] : copied === 1 ? [t('copy.success')] : []),
+        ...problems.map((problem) => t(`copy.errors.${problem}`)),
+        ...(notRenamed > 0 ? [t('copy.notRenamed', { count: notRenamed })] : []),
+      ];
+      if (problems.length > 0) toast.error(messages.join(' '), { id });
+      else toast.success(messages.join(' '), { id });
+      announceFilesChanged();
     });
 
   const handleDragStart = (event: DragStartEvent) => {
@@ -506,6 +543,8 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
       onShare: (target) => setShareTarget(target),
       onDownload: (target) => void handleDownload(target),
       onRename: (target) => setRenameTarget(target),
+      onDuplicate: (target) => void copyTo([target], folderId, entries.map(getEntryName)),
+      onCopy: (target) => setCopyItems([target]),
       onToggleStar: (target) => void handleToggleStar(target),
       onSelect: selectedIds.has(entry.id) ? undefined : selection.toggle,
       onDelete: (target) => setDeleteTarget(target),
@@ -776,6 +815,8 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
         onDeleteAll={() => setIsBulkDeleteConfirmOpen(true)}
         onShareAll={() => setIsBulkShareOpen(true)}
         onMoveAll={() => setIsBulkMoveOpen(true)}
+        onCopyAll={() => setCopyItems(selectedEntries)}
+        tooManyForCopy={tooManyToCopy(selectedEntries)}
         onClear={selection.clear}
         isBusy={isBulkBusy}
       />
@@ -784,8 +825,24 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
         title={t('bulk.move')}
         scope={mode}
         groupId={groupId}
+        confirmLabel={tf('moveDialog.confirm')}
+        excludedFolders={foldersOf(selectedEntries)}
         onSelect={handleBulkMove}
         onClose={() => setIsBulkMoveOpen(false)}
+      />
+      <MoveToFolderDialog
+        open={copyItems !== null}
+        title={t('copy.action')}
+        scope={mode}
+        groupId={groupId}
+        confirmLabel={t('copy.confirm')}
+        excludedFolders={foldersOf(shownCopyItems ?? [])}
+        onSelect={async (targetFolderId, names) => {
+          if (!copyItems) return;
+          selection.clear();
+          void copyTo(copyItems, targetFolderId, names);
+        }}
+        onClose={() => setCopyItems(null)}
       />
       <BulkShareDialog
         open={isBulkShareOpen}

@@ -289,7 +289,8 @@ export interface CopyFileResponse {
   folder_id: string | null;
 }
 
-export const copyFile = (file_id: string, target_folder_id?: string | null) =>
+/** Without a target the copy goes to the root, not next to the original. It never gets a thumbnail. */
+export const copyFile = (file_id: string, target_folder_id: string | null) =>
   apiClient.post<CopyFileResponse>('/v1/files/copy', {file_id, target_folder_id});
 
 export interface StarResponse {

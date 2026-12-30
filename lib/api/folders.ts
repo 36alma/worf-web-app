@@ -37,6 +37,20 @@ export const moveFolder = (folder_id: string, new_parent_folder_id?: string | nu
     new_parent_folder_id,
   });
 
+export interface CopyFolderResponse {
+  folder_id: string;
+  name: string;
+  parent_folder_id: string | null;
+  /** Counts the copied folder itself too. */
+  folder_count: number;
+  file_count: number;
+  size_bytes: number;
+}
+
+/** Copies the folder with everything in it. Answers only when all of it is done, which can take long. */
+export const copyFolder = (folder_id: string, target_folder_id: string | null) =>
+  apiClient.post<CopyFolderResponse>('/v1/folders/copy', {folder_id, target_folder_id});
+
 export interface FolderMetadataResponse {
   folder_id: string;
   name: string;

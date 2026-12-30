@@ -87,11 +87,12 @@ async function main() {
     return;
   }
 
-  if (args.redirectUris.length === 0 && process.env.WORF_OAUTH_REDIRECT_URI) {
-    args.redirectUris.push(process.env.WORF_OAUTH_REDIRECT_URI);
-  }
+  // Kept apart from args.redirectUris so the dry run can say where the value
+  // comes from without printing it.
+  const envRedirectUri = process.env.WORF_OAUTH_REDIRECT_URI;
+  const usesEnvRedirectUri = args.redirectUris.length === 0 && Boolean(envRedirectUri);
 
-  if (!args.dryRun && args.redirectUris.length === 0) {
+  if (!args.dryRun && args.redirectUris.length === 0 && !usesEnvRedirectUri) {
     console.error('Provide at least one --redirect-uri or set WORF_OAUTH_REDIRECT_URI.');
     process.exitCode = 1;
     return;
@@ -99,14 +100,14 @@ async function main() {
 
   const {publicJwk, privateKeyPem, kid} = await generateKeyMaterial();
 
-  const registrationPayload = {
+  const buildPayload = (redirectUris) => ({
     client_name: args.clientName,
-    redirect_uris: args.redirectUris,
+    redirect_uris: redirectUris,
     token_endpoint_auth_method: 'private_key_jwt',
     grant_types: ['authorization_code', 'refresh_token'],
     response_types: ['code'],
     jwks: {keys: [publicJwk]}
-  };
+  });
 
   console.log('Generated JWK (public):');
   console.log(JSON.stringify(publicJwk, null, 2));
@@ -121,14 +122,15 @@ async function main() {
   if (args.dryRun) {
     console.log(`\n--dry-run set, skipping registration. Target: ${registerUrl ?? '(WORF_API_URL is not set)'}`);
     console.log('Payload that would be sent:');
-    console.log(JSON.stringify(registrationPayload, null, 2));
+    const shownRedirectUris = usesEnvRedirectUri ? ['(from WORF_OAUTH_REDIRECT_URI)'] : args.redirectUris;
+    console.log(JSON.stringify(buildPayload(shownRedirectUris), null, 2));
     return;
   }
 
   const response = await fetch(registerUrl, {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify(registrationPayload)
+    body: JSON.stringify(buildPayload(usesEnvRedirectUri ? [envRedirectUri] : args.redirectUris))
   });
   const body = await response.json().catch(() => ({}));
 

@@ -1221,7 +1221,12 @@
       "dismiss": "Dismiss"
     },
     "nameDialog": {
-      "sanitizeSuggestion": "Suggested instead: \"{suggestion}\""
+      "sanitizeSuggestion": "Suggested instead: \"{suggestion}\"",
+      "issues": {
+        "characters": "Not allowed: {characters} – use only English or Hungarian letters, numbers, spaces, dots, hyphens, underscores and parentheses.",
+        "dots": "It must not contain several dots in a row.",
+        "tooLong": "Too long: at most {max} characters are allowed, now it has {length}."
+      }
     },
     "detail": {
       "title": "File details",

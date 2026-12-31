@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import toast from 'react-hot-toast';
 import { Link2, Share2, Users } from 'lucide-react';
+import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Tabs';
 import { useReloadable } from '@/hooks/useReloadable';
@@ -37,12 +38,20 @@ interface LoadedShares {
   groupShares: ShareGroupEntry[];
   userShares: ShareUserEntry[];
   userGroups: SelectableGroup[];
-  // File-only: server-computed share targets. Stays undefined (→ legacy pickers) if the endpoints are unavailable.
-  groupTargets?: ShareTargetGroup[];
-  userTargets?: ShareTargetUser[];
+  /** Files only: who the server says the file can be shared with. Folders have no such endpoint. */
+  groupTargets: ShareTargetGroup[];
+  userTargets: ShareTargetUser[];
+  /** Files only: the caller is not the owner and has no `can_share` on the file. */
+  isForbidden?: boolean;
 }
 
-const NO_SHARES: LoadedShares = { groupShares: [], userShares: [], userGroups: [] };
+const NO_SHARES: LoadedShares = { groupShares: [], userShares: [], userGroups: [], groupTargets: [], userTargets: [] };
+
+/** A 403 can also mean that the token lacks a scope, which says nothing about this file. */
+const isRefused = (error: unknown) => {
+  const { response, isInsufficientScope } = error as { response?: { status?: number }; isInsufficientScope?: boolean };
+  return response?.status === 403 && !isInsufficientScope;
+};
 
 const readGroups = (response: unknown): SelectableGroup[] => {
   const source = (response as {data?: unknown}).data ?? response;
@@ -76,20 +85,21 @@ function ShareTabs({ kind, entityId, isOwner }: Pick<ShareModalProps, 'kind' | '
   const load = useCallback(async (): Promise<LoadedShares> => {
     try {
       const [groupTargets, userTargets, groupShares, userShares, userGroups] = await Promise.all([
-        kind === 'file' ? getShareGroupTargets(entityId).then((response) => response.data.groups, () => undefined) : undefined,
-        kind === 'file' ? getShareUserTargets(entityId).then((response) => response.data.users, () => undefined) : undefined,
+        kind === 'file' ? getShareGroupTargets(entityId).then((response) => response.data.groups) : [],
+        kind === 'file' ? getShareUserTargets(entityId).then((response) => response.data.users) : [],
         (kind === 'file' ? listGroupShares(entityId) : listFolderGroupShares(entityId)).then((response) => response.data.groups),
         (kind === 'file' ? listUserShares(entityId) : listFolderUserShares(entityId)).then((response) => response.data.users),
-        getUserGroups().then(readGroups),
+        kind === 'folder' ? getUserGroups().then(readGroups) : [],
       ]);
       return { groupTargets, userTargets, groupShares, userShares, userGroups };
     } catch (error) {
+      if (kind === 'file' && isRefused(error)) return { ...NO_SHARES, isForbidden: true };
       toast.error(translateError(error));
       throw error;
     }
   }, [kind, entityId, translateError]);
   const { data, isInitialLoading, reload } = useReloadable(load, `${kind}|${entityId}`);
-  const { groupShares, userShares, userGroups, groupTargets, userTargets } = data ?? NO_SHARES;
+  const { groupShares, userShares, userGroups, groupTargets, userTargets, isForbidden } = data ?? NO_SHARES;
 
   const myFlags: ShareFlagSet = isOwner
     ? { can_view: true, can_download: true, can_upload: true, can_edit: true, can_delete: true, can_share: true }
@@ -105,6 +115,8 @@ function ShareTabs({ kind, entityId, isOwner }: Pick<ShareModalProps, 'kind' | '
       return true;
     } catch (error) {
       toast.error(translateError(error));
+      // Someone else may have shared it meanwhile, or the rights changed. The pickers keep the choice across a reload.
+      if (kind === 'file') await reload();
       return false;
     } finally {
       setIsSharing(false);
@@ -121,6 +133,16 @@ function ShareTabs({ kind, entityId, isOwner }: Pick<ShareModalProps, 'kind' | '
     // Also after an error: the share may already be gone (404) or the list stale, so no dead row is left behind.
     await reload();
   };
+
+  if (isForbidden) return <p className="text-sm text-[var(--text-secondary)]">{t('share.notAllowed')}</p>;
+  if (kind === 'file' && !data && !isInitialLoading) {
+    return (
+      <div className="flex flex-col items-start gap-3">
+        <p className="text-sm text-[var(--text-secondary)]">{t('share.loadError')}</p>
+        <Button type="button" variant="secondary" size="sm" onClick={() => void reload()}>{t('share.retry')}</Button>
+      </div>
+    );
+  }
 
   return (
     <Tabs value={activeTab} onValueChange={setActiveTab}>
@@ -142,7 +164,7 @@ function ShareTabs({ kind, entityId, isOwner }: Pick<ShareModalProps, 'kind' | '
           isLoading={isInitialLoading}
           myFlags={myFlags}
           showCanUpload={kind === 'folder'}
-          targets={userTargets}
+          targets={kind === 'file' ? userTargets : undefined}
           isSharing={isSharing}
           onShare={(userId, flags) => share(() => (kind === 'file' ? shareWithUser(entityId, userId, flags) : shareFolderWithUser(entityId, userId, flags)))}
           onRevoke={(userId) => revoke(() => (kind === 'file' ? revokeUserShare(entityId, userId) : revokeFolderUserShare(entityId, userId)))}
@@ -156,7 +178,7 @@ function ShareTabs({ kind, entityId, isOwner }: Pick<ShareModalProps, 'kind' | '
           isLoading={isInitialLoading}
           showCanUpload={kind === 'folder'}
           myFlags={myFlags}
-          targets={groupTargets}
+          targets={kind === 'file' ? groupTargets : undefined}
           isSharing={isSharing}
           onShare={(groupId, canUpload, flags) => share(() => (kind === 'file' ? shareWithGroup(entityId, groupId, flags) : shareFolderWithGroup(entityId, groupId, { can_upload: canUpload })))}
           onRevoke={(groupId) => revoke(() => (kind === 'file' ? revokeGroupShare(entityId, groupId) : revokeFolderGroupShare(entityId, groupId)))}

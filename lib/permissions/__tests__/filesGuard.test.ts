@@ -1,5 +1,5 @@
 import {beforeEach, describe, expect, it} from 'vitest';
-import {canGrantShareFlags, isForbidden, markForbidden, resetForbiddenCache} from '../filesGuard';
+import {canGrantShareFlags, isForbidden, limitShareFlags, markForbidden, resetForbiddenCache} from '../filesGuard';
 
 describe('forbidden-action cache', () => {
   beforeEach(() => resetForbiddenCache());
@@ -39,5 +39,18 @@ describe('canGrantShareFlags', () => {
 
   it('ignores falsy/unset requested flags', () => {
     expect(canGrantShareFlags({can_view: true}, {can_view: true, can_edit: false})).toBe(true);
+  });
+});
+
+describe('limitShareFlags', () => {
+  it('spells out every flag and drops what cannot be granted', () => {
+    const grantable = {can_view: true, can_download: false, can_edit: true, can_delete: true, can_share: false};
+    expect(limitShareFlags({can_view: true, can_download: true, can_edit: true}, grantable)).toEqual({
+      can_view: true,
+      can_download: false,
+      can_edit: true,
+      can_delete: false,
+      can_share: false
+    });
   });
 });

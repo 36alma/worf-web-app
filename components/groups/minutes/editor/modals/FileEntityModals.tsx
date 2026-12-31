@@ -106,6 +106,7 @@ function FileView({open, fileId, onDone}: WindowProps & {fileId: string}) {
     scope: metadata.scope,
     uploaded_at: metadata.uploaded_at,
     is_owner: metadata.is_owner,
+    can_share: metadata.can_share,
     folder_id: metadata.folder_id,
     is_starred: metadata.is_starred
   };

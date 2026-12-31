@@ -35,12 +35,10 @@ export interface FileDetailSheetProps {
   onChanged?: () => void;
   onPreview?: (fileId: string) => void;
   /**
-   * When true, hides Rename/Share/Star/Delete entirely (not just disables
-   * them) and shows only Download + the optional Preview shortcut. Used by
-   * SharedWithMeView per backend spec §9.3: shared-with-me items always have
-   * is_owner: false and the UI must offer a reduced action set — view/preview
-   * + download only. Defaults to false, so FilesFeed's and StarredView's
-   * full-featured usage is unaffected.
+   * When true, hides Rename/Star/Delete entirely (not just disables them) and
+   * shows only Download, the optional Preview shortcut, and Share for who has
+   * that right. Used by SharedWithMeView. Defaults to false, so FilesFeed's
+   * and StarredView's full-featured usage is unaffected.
    */
   readOnly?: boolean;
 }
@@ -167,13 +165,14 @@ export default function FileDetailSheet({ fileId, onClose, onDeleted, onChanged,
     }
   };
 
-  // Rename/Share/Delete are destructive/ownership-scoped actions and must be
+  // Rename/Delete are destructive/ownership-scoped actions and must be
   // gated on genuine ownership, not just the caller-supplied `readOnly`
   // prop — StarredView passes no `readOnly` (starring is orthogonal to
   // ownership) but a starred file the user doesn't own must still hide
   // these. Star itself intentionally stays gated on `!readOnly` only:
   // starring a non-owned file you have view access to is allowed by design.
   const canManage = !readOnly && (metadata?.is_owner ?? false);
+  const canShare = metadata?.can_share ?? false;
 
   return (
     <>
@@ -234,7 +233,7 @@ export default function FileDetailSheet({ fileId, onClose, onDeleted, onChanged,
                   <Eye size={16} strokeWidth={1.75} className="mr-1.5" /> {t('preview.details')}
                 </Button>
               )}
-              {canManage && (
+              {canShare && (
                 <Button type="button" variant="secondary" onClick={() => setIsShareOpen(true)}>
                   <Share2 size={16} strokeWidth={1.75} className="mr-1.5" /> {t('share.modalTitle')}
                 </Button>
@@ -299,11 +298,11 @@ export default function FileDetailSheet({ fileId, onClose, onDeleted, onChanged,
             onSubmit={handleRename}
             onClose={() => setIsRenameOpen(false)}
           />
-
-          {fileId !== null && (
-            <ShareModal open={isShareOpen} kind="file" entityId={fileId} isOwner={metadata?.is_owner ?? false} onClose={() => setIsShareOpen(false)} />
-          )}
         </>
+      )}
+
+      {canShare && fileId !== null && (
+        <ShareModal open={isShareOpen} kind="file" entityId={fileId} isOwner={metadata?.is_owner ?? false} onClose={() => setIsShareOpen(false)} />
       )}
     </>
   );

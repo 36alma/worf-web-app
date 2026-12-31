@@ -18,6 +18,12 @@ export function similarFilesAction(entry: FileEntry, label: string): ActionMenuI
   };
 }
 
+/** Nothing for who may not share the entry. Being its owner is not needed for that. */
+export function shareAction(entry: FsEntry, label: string, onShare: (entry: FsEntry) => void): ActionMenuItem[] {
+  if (!entry.can_share) return [];
+  return [{ key: 'share', label, icon: <Share2 size={16} strokeWidth={1.75} />, onSelect: () => onShare(entry) }];
+}
+
 export interface EntryActionsContext {
   /** Translation function scoped to the 'files' namespace (useTranslations('files') return value is a valid supertype). */
   t: (key: string) => string;
@@ -76,14 +82,7 @@ export function buildEntryActions(entry: FsEntry, ctx: EntryActionsContext): Act
     });
   }
 
-  if (entry.is_owner) {
-    items.push({
-      key: 'share',
-      label: ctx.t('share.modalTitle'),
-      icon: <Share2 size={16} strokeWidth={1.75} />,
-      onSelect: () => ctx.onShare(entry),
-    });
-  }
+  items.push(...shareAction(entry, ctx.t('share.modalTitle'), ctx.onShare));
 
   items.push({
     key: 'rename',

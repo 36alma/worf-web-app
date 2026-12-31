@@ -15,7 +15,7 @@ import FilesFeed from '../FilesFeed';
 let responses = 0;
 const listing = () => {
   responses += 1;
-  const common = {scope: 'private', is_owner: true, is_starred: false};
+  const common = {scope: 'private', is_owner: true, can_share: true, is_starred: false};
   return {
     subfolders: ['Archív', 'Projekt'].map((name, index) => ({...common, id: `${name}-${responses}`, name, created_at: `2026-01-0${index + 1}T00:00:00Z`})),
     files: [{...common, id: `riport-${responses}`, original_name: 'riport.pdf', mime_type: 'application/pdf', size_bytes: 5, uploaded_at: '2026-01-03T00:00:00Z', folder_id: null}],

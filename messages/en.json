@@ -1295,6 +1295,11 @@
       "revokeButton": "Revoke",
       "sharedWith": "Shared with these groups",
       "noShares": "No shares.",
+      "notAllowed": "You can't share this file.",
+      "loadError": "Failed to load the shares.",
+      "retry": "Retry",
+      "noTargets": "There is no one to share this file with.",
+      "alreadyShared": "{name} – already shared",
       "ownerOnly": "Only the owner can manage shares.",
       "canUpload": "Allow uploads",
       "user": {

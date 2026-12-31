@@ -32,9 +32,9 @@ export interface FolderDetailSheetProps {
   onRenamed?: () => void;
   onChanged?: () => void;
   /**
-   * When true, hides Rename/Share/Star/Delete entirely (not just disables
-   * them) and shows only the metadata/log tabs — same convention as
-   * FileDetailSheet's `readOnly` (SharedWithMeView per backend spec §9.3).
+   * When true, hides Rename/Star/Delete entirely (not just disables them) and
+   * shows only the metadata/log tabs, and Share for who has that right — same
+   * convention as FileDetailSheet's `readOnly`.
    */
   readOnly?: boolean;
 }
@@ -152,9 +152,10 @@ export default function FolderDetailSheet({ folderId, onClose, onDeleted, onRena
     }
   };
 
-  // Same gating convention as FileDetailSheet: Rename/Share/Delete require
-  // genuine ownership, Star only requires !readOnly.
+  // Same gating convention as FileDetailSheet: Rename/Delete require genuine
+  // ownership, Star only requires !readOnly, Share only the right to share.
   const canManage = !readOnly && (metadata?.is_owner ?? false);
+  const canShare = metadata?.can_share ?? false;
 
   return (
     <>
@@ -201,7 +202,7 @@ export default function FolderDetailSheet({ folderId, onClose, onDeleted, onRena
             )}
 
             <div className="mt-4 flex flex-wrap gap-2">
-              {canManage && (
+              {canShare && (
                 <Button type="button" variant="secondary" onClick={() => setIsShareOpen(true)}>
                   <Share2 size={16} strokeWidth={1.75} className="mr-1.5" /> {tf('share.modalTitle')}
                 </Button>
@@ -266,11 +267,11 @@ export default function FolderDetailSheet({ folderId, onClose, onDeleted, onRena
             onSubmit={handleRename}
             onClose={() => setIsRenameOpen(false)}
           />
-
-          {folderId !== null && (
-            <ShareModal open={isShareOpen} kind="folder" entityId={folderId} isOwner={metadata?.is_owner ?? false} onClose={() => setIsShareOpen(false)} />
-          )}
         </>
+      )}
+
+      {canShare && folderId !== null && (
+        <ShareModal open={isShareOpen} kind="folder" entityId={folderId} isOwner={metadata?.is_owner ?? false} onClose={() => setIsShareOpen(false)} />
       )}
     </>
   );

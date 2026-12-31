@@ -47,6 +47,8 @@ export interface FileListItem {
   scope: FileScope;
   uploaded_at: string;
   is_owner: boolean;
+  /** Whether the caller may share it: also `true` for its owner, and for a right inherited from a folder. */
+  can_share: boolean;
   folder_id: string | null;
   is_starred: boolean;
 }
@@ -91,6 +93,8 @@ export interface FileMetadataResponse {
   uploaded_at: string;
   scope: FileScope;
   is_owner: boolean;
+  /** Whether the caller may share it: also `true` for its owner, and for a right inherited from a folder. */
+  can_share: boolean;
   folder_id: string | null;
   thumbnail_status: 'pending' | 'ready' | 'failed' | null;
   width: number | null;
@@ -130,14 +134,41 @@ export interface TrashListResponse {
 export const getTrash = (offset = 0, limit = 20) =>
   apiClient.get<TrashListResponse>('/v1/files/trash', {params: {offset, limit}});
 
-export const shareWithGroup = (file_id: string, group_id: string, flags: ShareFlags = {}) =>
-  apiClient.post<{
-    file_id: string;
-    group_id: string;
-    group_name: string;
-    shared_with_count: number;
-    shared_at: string;
-  }>('/v1/files/share/group', {file_id, group_id, ...flags});
+/** All of them are always sent: the backend takes a missing `can_view` or `can_download` for `true`. */
+export interface ShareFlags {
+  can_view: boolean;
+  can_download: boolean;
+  can_edit: boolean;
+  can_delete: boolean;
+  can_share: boolean;
+}
+
+export interface ShareExpiration {
+  /** ISO 8601 with a time zone offset. Without it the share does not expire. */
+  expiration_date?: string;
+}
+
+export interface ShareResult {
+  shared_at: string;
+  /** In the server's local time (Europe/Budapest), without an offset. */
+  expiration_date: string | null;
+}
+
+export interface ShareWithGroupResponse extends ShareFlags, ShareResult {
+  file_id: string;
+  group_id: string;
+  group_name: string;
+  /** Every member of the group, the caller and the inactive ones included. */
+  shared_with_count: number;
+}
+
+export interface ShareWithUserResponse extends ShareFlags, ShareResult {
+  file_id: string;
+  target_user_id: string;
+}
+
+export const shareWithGroup = (file_id: string, group_id: string, rights: ShareFlags & ShareExpiration) =>
+  apiClient.post<ShareWithGroupResponse>('/v1/files/share/group', {file_id, group_id, ...rights});
 
 export const revokeGroupShare = (file_id: string, group_id: string) =>
   apiClient.post<{status: string; file_id: string; group_id: string}>(
@@ -160,29 +191,13 @@ export interface FileShareGroupListResponse {
 export const listGroupShares = (file_id: string) =>
   apiClient.post<FileShareGroupListResponse>('/v1/files/share/group/list', {file_id});
 
-export interface ShareFlags {
-  can_view?: boolean;
-  can_download?: boolean;
-  can_edit?: boolean;
-  can_delete?: boolean;
-  can_share?: boolean;
-  expiration_date?: string | null;
-}
-
-export interface FileUserShareEntry {
+export interface FileUserShareEntry extends ShareFlags, ShareResult {
   user_id: string;
   user_name: string;
-  can_view: boolean;
-  can_download: boolean;
-  can_edit: boolean;
-  can_delete: boolean;
-  can_share: boolean;
-  shared_at: string;
-  expiration_date: string | null;
 }
 
-export const shareWithUser = (file_id: string, target_user_id: string, flags: ShareFlags = {}) =>
-  apiClient.post<FileUserShareEntry>('/v1/files/share/user', {file_id, target_user_id, ...flags});
+export const shareWithUser = (file_id: string, target_user_id: string, rights: ShareFlags & ShareExpiration) =>
+  apiClient.post<ShareWithUserResponse>('/v1/files/share/user', {file_id, target_user_id, ...rights});
 
 export const revokeUserShare = (file_id: string, target_user_id: string) =>
   apiClient.post<{status: string; file_id: string; target_user_id: string}>(
@@ -199,12 +214,8 @@ export interface FileShareGroupBulkResponse {
   failed: Array<{file_id: string; reason: string}>;
 }
 
-export const bulkShareWithGroup = (
-  file_ids: string[],
-  group_id: string,
-  flags: Omit<ShareFlags, 'expiration_date'> & {expiration_date?: string | null} = {}
-) =>
-  apiClient.post<FileShareGroupBulkResponse>('/v1/files/share/group/bulk', {file_ids, group_id, ...flags});
+export const bulkShareWithGroup = (file_ids: string[], group_id: string, rights: ShareFlags & ShareExpiration) =>
+  apiClient.post<FileShareGroupBulkResponse>('/v1/files/share/group/bulk', {file_ids, group_id, ...rights});
 
 export type ShareLinkPermission = 'view' | 'download';
 
@@ -339,35 +350,37 @@ export interface StorageUsageResponse {
 export const getStorageUsage = (scope: FileScope = 'private', group_id?: string | null) =>
   apiClient.post<StorageUsageResponse>('/v1/files/storage/usage', {scope, group_id});
 
-export interface ShareTargetFlags {
-  can_view: boolean;
-  can_download: boolean;
-  can_edit: boolean;
-  can_delete: boolean;
-  can_share: boolean;
-}
-
-export interface ShareTargetGroup extends ShareTargetFlags {
+export interface ShareTargetGroup extends ShareFlags {
   group_id: string;
   group_name: string;
   already_shared: boolean;
 }
 
-export interface ShareTargetUser extends ShareTargetFlags {
+export interface ShareTargetUser extends ShareFlags {
   user_id: string;
   username: string;
   full_name: string | null;
   already_shared: boolean;
-  groups: Array<ShareTargetFlags & {group_id: string; group_name: string}>;
+  groups: (ShareFlags & {group_id: string; group_name: string})[];
+}
+
+export interface ShareGroupTargetsResponse {
+  file_id: string;
+  groups: ShareTargetGroup[];
+}
+
+export interface ShareUserTargetsResponse {
+  file_id: string;
+  users: ShareTargetUser[];
 }
 
 /** Groups the caller may share the file with, plus the maximum flags grantable per group. */
 export const getShareGroupTargets = (file_id: string) =>
-  apiClient.post<{file_id: string; groups: ShareTargetGroup[]}>('/v1/files/share/group/targets', {file_id});
+  apiClient.post<ShareGroupTargetsResponse>('/v1/files/share/group/targets', {file_id});
 
 /** Users the caller may share the file with (via common groups), plus the maximum flags grantable per user. */
 export const getShareUserTargets = (file_id: string) =>
-  apiClient.post<{file_id: string; users: ShareTargetUser[]}>('/v1/files/share/user/targets', {file_id});
+  apiClient.post<ShareUserTargetsResponse>('/v1/files/share/user/targets', {file_id});
 
 export type SharedFileSourceType = 'user' | 'group' | 'group_scope';
 
@@ -394,6 +407,8 @@ export interface SharedFileEntry {
   folder_id: string | null;
   owner: {user_id: string; username: string};
   latest_shared_at: string;
+  /** Unlike the one in `sources`, this one includes the right inherited from a folder. */
+  can_share: boolean;
   sources: SharedFileSource[];
 }
 

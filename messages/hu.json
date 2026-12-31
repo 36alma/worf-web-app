@@ -1057,7 +1057,7 @@
       "restoreError": "Nem sikerült visszaállítani a fájlt.",
       "permanentDeleteSuccess": "A fájl véglegesen törölve.",
       "permanentDeleteError": "Nem sikerült véglegesen törölni a fájlt.",
-      "shareSuccess": "A fájl megosztva a csoporttal.",
+      "shareSuccess": "A fájl megosztva.",
       "shareError": "Nem sikerült megosztani a fájlt.",
       "revokeSuccess": "A megosztás visszavonva.",
       "revokeError": "Nem sikerült visszavonni a megosztást.",
@@ -1135,6 +1135,7 @@
       "share": "Megosztás csoporttal",
       "tooManyForShare": "Egyszerre legfeljebb 100 elem osztható meg.",
       "shareSummary": "{succeeded}/{total} fájl megosztva.",
+      "noShareTargets": "Nincs olyan csoport, amellyel az összes kijelölt fájlt megoszthatod.",
       "shareFailedDetail": "Sikertelen elemek: {items}"
     },
     "copy": {
@@ -1298,12 +1299,12 @@
       "notAllowed": "Ezt a fájlt nem oszthatod meg.",
       "loadError": "Nem sikerült betölteni a megosztásokat.",
       "retry": "Újra",
-      "noTargets": "Nincs kivel megosztani ezt a fájlt.",
+      "noGroupTargets": "Nincs olyan csoport, amellyel megoszthatod.",
+      "noUserTargets": "Nincs olyan felhasználó, akivel megoszthatod.",
       "alreadyShared": "{name} – már megosztva",
       "ownerOnly": "Csak a tulajdonos kezelheti a megosztásokat.",
-      "canUpload": "Feltöltés engedélyezése",
       "user": {
-        "selectGroupPlaceholder": "Válassz csoportot",
+        "sharedWith": "Megosztva ezekkel az emberekkel",
         "selectUserPlaceholder": "Válassz tagot",
         "cannotGrant": "Ehhez neked is szükséged lenne erre a jogkörre",
         "flags": {
@@ -1409,7 +1410,8 @@
       "revokeSuccess": "A mappa megosztása visszavonva."
     },
     "share": {
-      "modalTitle": "Mappa megosztása"
+      "modalTitle": "Mappa megosztása",
+      "notAllowed": "Ezt a mappát nem oszthatod meg."
     },
     "detail": {
       "title": "Mappa részletei",

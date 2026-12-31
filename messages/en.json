@@ -1057,7 +1057,7 @@
       "restoreError": "Failed to restore the file.",
       "permanentDeleteSuccess": "The file was permanently deleted.",
       "permanentDeleteError": "Failed to permanently delete the file.",
-      "shareSuccess": "The file was shared with the group.",
+      "shareSuccess": "The file was shared.",
       "shareError": "Failed to share the file.",
       "revokeSuccess": "The share was revoked.",
       "revokeError": "Failed to revoke the share.",
@@ -1135,6 +1135,7 @@
       "share": "Share with group",
       "tooManyForShare": "At most 100 items can be shared at once.",
       "shareSummary": "{succeeded}/{total} files shared.",
+      "noShareTargets": "There is no group you can share all the selected files with.",
       "shareFailedDetail": "Failed items: {items}"
     },
     "copy": {
@@ -1298,12 +1299,12 @@
       "notAllowed": "You can't share this file.",
       "loadError": "Failed to load the shares.",
       "retry": "Retry",
-      "noTargets": "There is no one to share this file with.",
+      "noGroupTargets": "There is no group you can share it with.",
+      "noUserTargets": "There is no user you can share it with.",
       "alreadyShared": "{name} – already shared",
       "ownerOnly": "Only the owner can manage shares.",
-      "canUpload": "Allow uploads",
       "user": {
-        "selectGroupPlaceholder": "Select a group",
+        "sharedWith": "Shared with these people",
         "selectUserPlaceholder": "Select a member",
         "cannotGrant": "You would need this permission yourself to grant it",
         "flags": {
@@ -1409,7 +1410,8 @@
       "revokeSuccess": "The folder share was revoked."
     },
     "share": {
-      "modalTitle": "Share folder"
+      "modalTitle": "Share folder",
+      "notAllowed": "You can't share this folder."
     },
     "detail": {
       "title": "Folder details",

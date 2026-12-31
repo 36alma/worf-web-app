@@ -14,6 +14,9 @@ type RawHttpResponse = {
   wwwAuthenticate?: string;
 };
 
+/** The API description of these asks for their error bodies not to be logged at all: a 422 can echo the token. */
+const SHARE_ROUTES = /^(files|folders)\/share\//;
+
 const tryExtractFirstJson = (input: string): string | null => {
   const text = input.trim();
   if (!text) return null;
@@ -259,7 +262,7 @@ async function handleProxy(request: NextRequest, params: {path: string[]}) {
   if (status === 401 && response.status === 422) {
     console.info(`[Proxy] No access token for ${upstreamMethod} ${joinedPath}, answering 401 so the client refreshes`);
   } else if (status >= 400) {
-    console.error('[Proxy] Backend error:', upstreamMethod, joinedPath, response.status, describeForLog(normalizedResponse.text));
+    console.error('[Proxy] Backend error:', upstreamMethod, joinedPath, response.status, SHARE_ROUTES.test(normalizedPath) ? '[body not logged]' : describeForLog(normalizedResponse.text));
   }
 
   const challenge = parseWwwAuthenticate(response.wwwAuthenticate);

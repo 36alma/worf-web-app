@@ -9,7 +9,7 @@ vi.mock('@/lib/api/folders', () => ({copyFolder: api.copyFolder, renameFolder: a
 
 import {announceFilesChanged, copyEntries, copyName, copyProblem, onFilesChanged, tooManyToCopy} from '../copyEntries';
 
-const base = {scope: 'private', is_owner: true, is_starred: false} as const;
+const base = {scope: 'private', is_owner: true, can_share: true, is_starred: false} as const;
 const file = (original_name: string): FsEntry => ({
   ...base,
   kind: 'file',

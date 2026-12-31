@@ -155,6 +155,14 @@ describe('proxy hardening', () => {
     expect(logged).not.toMatch(/titok|access-1/);
   });
 
+  it.each(['files', 'folders'])('logs only the status of a refused share of %s', async (kind) => {
+    mockUpstream({status: 422, body: {detail: [{loc: ['body', 'x'], msg: 'Field required', input: {Bearer: 'access-1'}}]}});
+    await call(['v1', kind, 'share', 'user', 'targets']);
+    const logged = JSON.stringify(vi.mocked(console.error).mock.calls);
+    expect(logged).toContain('422');
+    expect(logged).not.toMatch(/Field required|access-1/);
+  });
+
   it('never answers with a type that a browser renders', async () => {
     httpRequest.mockImplementation((_options: unknown, onResponse: (res: EventEmitter) => void) => ({
       on: vi.fn(),

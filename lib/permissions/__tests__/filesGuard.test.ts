@@ -1,5 +1,5 @@
 import {beforeEach, describe, expect, it} from 'vitest';
-import {canGrantShareFlags, isForbidden, limitShareFlags, markForbidden, resetForbiddenCache} from '../filesGuard';
+import {FILE_SHARE_FLAGS, FOLDER_SHARE_FLAGS, isForbidden, limitShareFlags, markForbidden, resetForbiddenCache} from '../filesGuard';
 
 describe('forbidden-action cache', () => {
   beforeEach(() => resetForbiddenCache());
@@ -23,34 +23,21 @@ describe('forbidden-action cache', () => {
   });
 });
 
-describe('canGrantShareFlags', () => {
-  it('allows granting a flag the sharer also has', () => {
-    expect(canGrantShareFlags({can_view: true, can_download: true}, {can_download: true})).toBe(true);
-  });
-
-  it('rejects granting a flag the sharer does not have (no escalation)', () => {
-    expect(canGrantShareFlags({can_view: true, can_download: true}, {can_edit: true})).toBe(false);
-  });
-
-  it('owners (all flags true) can grant anything', () => {
-    const owner = {can_view: true, can_download: true, can_edit: true, can_delete: true, can_share: true};
-    expect(canGrantShareFlags(owner, {can_edit: true, can_delete: true})).toBe(true);
-  });
-
-  it('ignores falsy/unset requested flags', () => {
-    expect(canGrantShareFlags({can_view: true}, {can_view: true, can_edit: false})).toBe(true);
-  });
-});
-
 describe('limitShareFlags', () => {
   it('spells out every flag and drops what cannot be granted', () => {
     const grantable = {can_view: true, can_download: false, can_edit: true, can_delete: true, can_share: false};
-    expect(limitShareFlags({can_view: true, can_download: true, can_edit: true}, grantable)).toEqual({
+    expect(limitShareFlags(FILE_SHARE_FLAGS, {can_view: true, can_download: true, can_edit: true}, grantable)).toEqual({
       can_view: true,
       can_download: false,
       can_edit: true,
       can_delete: false,
       can_share: false
     });
+  });
+
+  it('has `can_upload` for folders only', () => {
+    const all = {can_view: true, can_download: true, can_upload: true, can_edit: true, can_delete: true, can_share: true};
+    expect(limitShareFlags(FOLDER_SHARE_FLAGS, {can_view: true}, all)).toEqual({can_view: true, can_download: false, can_upload: false, can_edit: false, can_delete: false, can_share: false});
+    expect(limitShareFlags(FILE_SHARE_FLAGS, all, all)).not.toHaveProperty('can_upload');
   });
 });

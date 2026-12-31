@@ -18,6 +18,7 @@ const response = (turn: number, names = ['a', 'b', 'c', 'd']): FsEntry[] =>
     scope: 'private',
     uploaded_at: '2026-01-01T00:00:00Z',
     is_owner: true,
+    can_share: true,
     folder_id: null,
     is_starred: false
   }));

@@ -11,7 +11,7 @@ import MoveToFolderDialog from '../MoveToFolderDialog';
 
 let responses = 0;
 /** As the server does it: the same folder has another id in every response. */
-const folder = (name: string, created_at: string) => ({id: `${name}-${++responses}`, name, created_at, scope: 'private' as const, is_owner: true, is_starred: false});
+const folder = (name: string, created_at: string) => ({id: `${name}-${++responses}`, name, created_at, scope: 'private' as const, is_owner: true, can_share: true, is_starred: false});
 
 afterEach(cleanup);
 

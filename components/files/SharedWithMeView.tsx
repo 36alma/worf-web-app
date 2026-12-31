@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import toast from 'react-hot-toast';
 import { Users } from 'lucide-react';
@@ -15,6 +16,7 @@ import EmptyState from '@/components/ui/EmptyState';
 import FileTable from '@/components/files/FileTable';
 import FileDetailSheet from '@/components/files/FileDetailSheet';
 import { similarFilesAction } from '@/components/files/entryActions';
+import { useShareDialog } from '@/components/files/useShareDialog';
 import FolderDetailSheet from '@/components/files/FolderDetailSheet';
 import { type ActionMenuItem } from '@/components/files/EntryActionsMenu';
 import { toFileEntries, toFolderEntries, type FsEntry } from '@/components/files/entryTypes';
@@ -32,6 +34,8 @@ export interface SharedWithMeViewProps {
 export default function SharedWithMeView({ groupId }: SharedWithMeViewProps = {}) {
   const t = useTranslations('files');
   const locale = useLocale();
+  const router = useRouter();
+  const { shareItems, shareDialog } = useShareDialog();
   const [selectedFileId, setSelectedFileId] = useState<string | null>(null);
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
 
@@ -106,6 +110,7 @@ export default function SharedWithMeView({ groupId }: SharedWithMeViewProps = {}
       scope: 'private' as const,
       uploaded_at: file.uploaded_at,
       is_owner: false,
+      can_share: file.can_share,
       folder_id: file.folder_id,
       is_starred: false,
     }))),
@@ -118,6 +123,8 @@ export default function SharedWithMeView({ groupId }: SharedWithMeViewProps = {}
   ])), [files]);
 
   const formatDate = (iso: string) => new Date(iso).toLocaleDateString(locale);
+
+  const openFolder = (id: string) => router.push(`/${locale}/files/folder/${encodeURIComponent(id)}`);
 
   const buildActionItems = (entry: FsEntry): ActionMenuItem[] =>
     entry.kind === 'file'
@@ -132,8 +139,12 @@ export default function SharedWithMeView({ groupId }: SharedWithMeViewProps = {}
               fail(error);
             }
           },
-        }, similarFilesAction(entry, t('table.findSimilar'))]
-      : [];
+        }, ...shareItems(entry), similarFilesAction(entry, t('table.findSimilar'))]
+      : [
+          { key: 'open', label: t('table.open'), onSelect: () => openFolder(entry.id) },
+          { key: 'details', label: t('preview.details'), onSelect: () => setSelectedFolderId(entry.id) },
+          ...shareItems(entry),
+        ];
 
   const selectedFile = selectedFileId ? sourcesById.get(selectedFileId) : undefined;
 
@@ -206,7 +217,7 @@ export default function SharedWithMeView({ groupId }: SharedWithMeViewProps = {}
           selectedIds={new Set()}
           onToggleSelect={() => undefined}
           onOpenFile={setSelectedFileId}
-          onOpenFolder={setSelectedFolderId}
+          onOpenFolder={openFolder}
           onToggleStar={() => undefined}
           getActionItems={buildActionItems}
           selectable={false}
@@ -223,7 +234,7 @@ export default function SharedWithMeView({ groupId }: SharedWithMeViewProps = {}
         <ul className="space-y-1 rounded-lg border border-[var(--border-subtle)] p-3 text-xs text-[var(--text-secondary)]">
           <li className="font-medium text-[var(--text-primary)]">{selectedFile.original_name} · {selectedFile.owner.username}</li>
           {selectedFile.sources.map((source, index) => (
-            <li key={`${source.type}-${source.group_id ?? 'u'}-${index}`}>
+            <li key={`${source.type}-${index}`}>
               {t(`sharedWithMe.sourceType.${source.type}` as never)}
               {source.group_name ? ` (${source.group_name})` : ''}
               {' — '}
@@ -236,6 +247,7 @@ export default function SharedWithMeView({ groupId }: SharedWithMeViewProps = {}
 
       <FileDetailSheet fileId={selectedFileId} onClose={() => setSelectedFileId(null)} readOnly />
       <FolderDetailSheet folderId={selectedFolderId} onClose={() => setSelectedFolderId(null)} readOnly />
+      {shareDialog}
     </section>
   );
 }

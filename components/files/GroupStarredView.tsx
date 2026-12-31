@@ -13,6 +13,7 @@ import EmptyState from '@/components/ui/EmptyState';
 import FileTable from '@/components/files/FileTable';
 import FileDetailSheet from '@/components/files/FileDetailSheet';
 import { similarFilesAction } from '@/components/files/entryActions';
+import { useShareDialog } from '@/components/files/useShareDialog';
 import PreviewModal from '@/components/files/PreviewModal';
 import { type ActionMenuItem } from '@/components/files/EntryActionsMenu';
 import { entryKey, toFileEntries, toFolderEntries, type FsEntry } from '@/components/files/entryTypes';
@@ -75,6 +76,7 @@ export default function GroupStarredView({ groupId }: GroupStarredViewProps) {
   const [previewFileId, setPreviewFileId] = useState<string | null>(null);
 
   const { busyKeys, runBusy } = useBusyKeys();
+  const { shareItems, shareDialog } = useShareDialog();
   const newestLoad = useRef(0);
 
   const load = async () => {
@@ -129,6 +131,7 @@ export default function GroupStarredView({ groupId }: GroupStarredViewProps) {
           },
         }, similarFilesAction(entry, t('table.findSimilar'))]
       : []),
+    ...shareItems(entry),
     {
       key: 'unstar',
       label: t('table.unstar'),
@@ -163,6 +166,7 @@ export default function GroupStarredView({ groupId }: GroupStarredViewProps) {
         onChanged={() => void load()}
         onPreview={setPreviewFileId}
       />
+      {shareDialog}
       <PreviewModal
         files={fileEntries}
         currentFileId={previewFileId}

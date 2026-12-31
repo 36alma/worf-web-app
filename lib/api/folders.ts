@@ -1,5 +1,5 @@
 import apiClient from './client';
-import type {FileListItem, FileScope} from './files';
+import type {FileListItem, FileScope, ShareExpiration, ShareFlags, ShareResult, ShareTargetGroup} from './files';
 
 export interface FolderListEntry {
   id: string;
@@ -7,6 +7,8 @@ export interface FolderListEntry {
   scope: FileScope;
   created_at: string;
   is_owner: boolean;
+  /** Whether the caller may share it: also `true` for its owner, and for a right inherited from a folder. */
+  can_share: boolean;
   is_starred: boolean;
 }
 
@@ -56,6 +58,8 @@ export interface FolderMetadataResponse {
   name: string;
   scope: FileScope;
   is_owner: boolean;
+  /** Whether the caller may share it: also `true` for its owner, and for a right inherited from a folder. */
+  can_share: boolean;
   parent_folder_id: string | null;
   created_at: string;
   is_starred: boolean;
@@ -123,31 +127,22 @@ export const getFolderAuditLog = (folder_id: string, offset = 0, limit = 20) =>
     limit: number;
   }>('/v1/folders/audit/log', {folder_id, offset, limit});
 
-export interface FolderShareFlags {
-  can_view?: boolean;
-  can_download?: boolean;
-  can_upload?: boolean;
-  can_edit?: boolean;
-  can_delete?: boolean;
-  can_share?: boolean;
-  expiration_date?: string | null;
-}
+/** As with files, all of them are always sent. */
+export type FolderShareFlags = ShareFlags & {can_upload: boolean};
 
-export interface FolderUserShareEntry {
+export interface FolderUserShareEntry extends FolderShareFlags, ShareResult {
   user_id: string;
   user_name: string;
-  can_view: boolean;
-  can_download: boolean;
-  can_upload: boolean;
-  can_edit: boolean;
-  can_delete: boolean;
-  can_share: boolean;
-  shared_at: string;
-  expiration_date: string | null;
 }
 
-export const shareFolderWithUser = (folder_id: string, target_user_id: string, flags: FolderShareFlags = {}) =>
-  apiClient.post<FolderUserShareEntry>('/v1/folders/share/user', {folder_id, target_user_id, ...flags});
+export interface ShareFolderWithUserResponse extends FolderShareFlags, ShareResult {
+  folder_id: string;
+  target_user_id: string;
+}
+
+/** The share covers everything in the folder, at any depth. */
+export const shareFolderWithUser = (folder_id: string, target_user_id: string, rights: FolderShareFlags & ShareExpiration) =>
+  apiClient.post<ShareFolderWithUserResponse>('/v1/folders/share/user', {folder_id, target_user_id, ...rights});
 
 export const revokeFolderUserShare = (folder_id: string, target_user_id: string) =>
   apiClient.post<{status: string; folder_id: string; target_user_id: string}>(
@@ -166,8 +161,15 @@ export interface FolderGroupShareEntry {
   expiration_date: string | null;
 }
 
-export const shareFolderWithGroup = (folder_id: string, group_id: string, flags: FolderShareFlags = {}) =>
-  apiClient.post<FolderGroupShareEntry>('/v1/folders/share/group', {folder_id, group_id, ...flags});
+export interface ShareFolderWithGroupResponse extends FolderShareFlags, ShareResult {
+  folder_id: string;
+  group_id: string;
+  group_name: string;
+  shared_with_count: number;
+}
+
+export const shareFolderWithGroup = (folder_id: string, group_id: string, rights: FolderShareFlags & ShareExpiration) =>
+  apiClient.post<ShareFolderWithGroupResponse>('/v1/folders/share/group', {folder_id, group_id, ...rights});
 
 export const revokeFolderGroupShare = (folder_id: string, group_id: string) =>
   apiClient.post<{status: string; folder_id: string; group_id: string}>(
@@ -177,6 +179,36 @@ export const revokeFolderGroupShare = (folder_id: string, group_id: string) =>
 
 export const listFolderGroupShares = (folder_id: string) =>
   apiClient.post<{folder_id: string; groups: FolderGroupShareEntry[]}>('/v1/folders/share/group/list', {folder_id});
+
+export interface FolderShareTargetGroup extends ShareTargetGroup {
+  can_upload: boolean;
+}
+
+export interface FolderShareTargetUser extends FolderShareFlags {
+  user_id: string;
+  username: string;
+  full_name: string | null;
+  already_shared: boolean;
+  groups: (FolderShareFlags & {group_id: string; group_name: string})[];
+}
+
+export interface FolderShareGroupTargetsResponse {
+  folder_id: string;
+  groups: FolderShareTargetGroup[];
+}
+
+export interface FolderShareUserTargetsResponse {
+  folder_id: string;
+  users: FolderShareTargetUser[];
+}
+
+/** Groups the caller may share the folder with, plus the maximum flags grantable per group. */
+export const getFolderShareGroupTargets = (folder_id: string) =>
+  apiClient.post<FolderShareGroupTargetsResponse>('/v1/folders/share/group/targets', {folder_id});
+
+/** Users the caller may share the folder with (via common groups), plus the maximum flags grantable per user. */
+export const getFolderShareUserTargets = (folder_id: string) =>
+  apiClient.post<FolderShareUserTargetsResponse>('/v1/folders/share/user/targets', {folder_id});
 
 export interface FolderStarResponse {
   status: 'starred' | 'unstarred';

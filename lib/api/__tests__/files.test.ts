@@ -7,6 +7,9 @@ vi.mock('@/lib/api/client', () => ({default: client}));
 import * as files from '../files';
 import * as folders from '../folders';
 
+const rights = {can_view: true, can_download: false, can_edit: false, can_delete: false, can_share: false};
+const folderRights = {...rights, can_upload: false};
+
 describe('files', () => {
   itPassesOn(client, files, {
     startUpload: '/v1/files/upload/start',
@@ -22,13 +25,13 @@ describe('files', () => {
     ['restoreFile', () => files.restoreFile('f'), ['post', '/v1/files/restore', {file_id: 'f'}]],
     ['permanentDeleteFile', () => files.permanentDeleteFile('f'), ['post', '/v1/files/permanent-delete', {file_id: 'f'}]],
     ['getTrash', () => files.getTrash(), ['get', '/v1/files/trash', {params: {offset: 0, limit: 20}}]],
-    ['shareWithGroup', () => files.shareWithGroup('f', 'g', {can_view: true}), ['post', '/v1/files/share/group', {file_id: 'f', group_id: 'g', can_view: true}]],
+    ['shareWithGroup', () => files.shareWithGroup('f', 'g', rights), ['post', '/v1/files/share/group', {file_id: 'f', group_id: 'g', ...rights}]],
     ['revokeGroupShare', () => files.revokeGroupShare('f', 'g'), ['post', '/v1/files/share/group/revoke', {file_id: 'f', group_id: 'g'}]],
     ['listGroupShares', () => files.listGroupShares('f'), ['post', '/v1/files/share/group/list', {file_id: 'f'}]],
-    ['shareWithUser', () => files.shareWithUser('f', 'u', {can_edit: true}), ['post', '/v1/files/share/user', {file_id: 'f', target_user_id: 'u', can_edit: true}]],
+    ['shareWithUser', () => files.shareWithUser('f', 'u', rights), ['post', '/v1/files/share/user', {file_id: 'f', target_user_id: 'u', ...rights}]],
     ['revokeUserShare', () => files.revokeUserShare('f', 'u'), ['post', '/v1/files/share/user/revoke', {file_id: 'f', target_user_id: 'u'}]],
     ['listUserShares', () => files.listUserShares('f'), ['post', '/v1/files/share/user/list', {file_id: 'f'}]],
-    ['bulkShareWithGroup', () => files.bulkShareWithGroup(['f1', 'f2'], 'g', {can_view: true}), ['post', '/v1/files/share/group/bulk', {file_ids: ['f1', 'f2'], group_id: 'g', can_view: true}]],
+    ['bulkShareWithGroup', () => files.bulkShareWithGroup(['f1', 'f2'], 'g', rights), ['post', '/v1/files/share/group/bulk', {file_ids: ['f1', 'f2'], group_id: 'g', ...rights}]],
     ['createShareLink', () => files.createShareLink('f'), ['post', '/v1/files/share/link/create', {file_id: 'f', permission: 'download', expires_at: undefined, password: undefined}]],
     ['createShareLink with everything', () => files.createShareLink('f', 'view' as never, '2027-01-01', 'pw'), ['post', '/v1/files/share/link/create', {file_id: 'f', permission: 'view', expires_at: '2027-01-01', password: 'pw'}]],
     ['revokeShareLink', () => files.revokeShareLink('l'), ['post', '/v1/files/share/link/revoke', {link_id: 'l'}]],
@@ -72,10 +75,12 @@ describe('folders', () => {
     ['restoreFolder', () => folders.restoreFolder('d'), ['post', '/v1/folders/restore', {folder_id: 'd'}]],
     ['permanentDeleteFolder', () => folders.permanentDeleteFolder('d'), ['post', '/v1/folders/permanent-delete', {folder_id: 'd'}]],
     ['getFolderAuditLog', () => folders.getFolderAuditLog('d'), ['post', '/v1/folders/audit/log', {folder_id: 'd', offset: 0, limit: 20}]],
-    ['shareFolderWithUser', () => folders.shareFolderWithUser('d', 'u', {can_view: true}), ['post', '/v1/folders/share/user', {folder_id: 'd', target_user_id: 'u', can_view: true}]],
+    ['shareFolderWithUser', () => folders.shareFolderWithUser('d', 'u', folderRights), ['post', '/v1/folders/share/user', {folder_id: 'd', target_user_id: 'u', ...folderRights}]],
     ['revokeFolderUserShare', () => folders.revokeFolderUserShare('d', 'u'), ['post', '/v1/folders/share/user/revoke', {folder_id: 'd', target_user_id: 'u'}]],
     ['listFolderUserShares', () => folders.listFolderUserShares('d'), ['post', '/v1/folders/share/user/list', {folder_id: 'd'}]],
-    ['shareFolderWithGroup', () => folders.shareFolderWithGroup('d', 'g'), ['post', '/v1/folders/share/group', {folder_id: 'd', group_id: 'g'}]],
+    ['shareFolderWithGroup', () => folders.shareFolderWithGroup('d', 'g', folderRights), ['post', '/v1/folders/share/group', {folder_id: 'd', group_id: 'g', ...folderRights}]],
+    ['getFolderShareGroupTargets', () => folders.getFolderShareGroupTargets('d'), ['post', '/v1/folders/share/group/targets', {folder_id: 'd'}]],
+    ['getFolderShareUserTargets', () => folders.getFolderShareUserTargets('d'), ['post', '/v1/folders/share/user/targets', {folder_id: 'd'}]],
     ['revokeFolderGroupShare', () => folders.revokeFolderGroupShare('d', 'g'), ['post', '/v1/folders/share/group/revoke', {folder_id: 'd', group_id: 'g'}]],
     ['listFolderGroupShares', () => folders.listFolderGroupShares('d'), ['post', '/v1/folders/share/group/list', {folder_id: 'd'}]],
     ['starFolder', () => folders.starFolder('d'), ['post', '/v1/folders/star', {folder_id: 'd'}]],

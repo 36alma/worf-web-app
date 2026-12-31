@@ -810,7 +810,7 @@ export default function FilesFeed({ mode, groupId, folderId = null, basePath }: 
 
       <BulkActionBar
         count={selectedIds.size}
-        shareableCount={selectedFileEntries.length}
+        shareableCount={selectedFileEntries.every((entry) => entry.can_share) ? selectedFileEntries.length : 0}
         onDownloadAll={() => void handleBulkDownload()}
         onDeleteAll={() => setIsBulkDeleteConfirmOpen(true)}
         onShareAll={() => setIsBulkShareOpen(true)}

@@ -13,6 +13,7 @@ const makeFile = (overrides: Partial<FileEntry> = {}): FileEntry => ({
   scope: 'private',
   uploaded_at: '2026-01-01T00:00:00Z',
   is_owner: true,
+  can_share: true,
   folder_id: null,
   is_starred: false,
   ...overrides,
@@ -25,6 +26,7 @@ const makeFolder = (overrides: Partial<FolderEntry> = {}): FolderEntry => ({
   scope: 'private',
   created_at: '2026-01-01T00:00:00Z',
   is_owner: true,
+  can_share: true,
   is_starred: false,
   ...overrides,
 });
@@ -75,9 +77,10 @@ describe('buildEntryActions', () => {
     expect(keys).toEqual(['details', 'download', 'share', 'rename', 'duplicate', 'copy', 'star', 'similar', 'delete']);
   });
 
-  it('omits share for a file the user does not own', () => {
-    const keys = buildEntryActions(makeFile({ is_owner: false }), baseContext).map((item) => item.key);
-    expect(keys).not.toContain('share');
+  it.each([makeFile, makeFolder])('offers to share by the right to share, not by who owns it', (make) => {
+    const keys = (rights: { is_owner: boolean; can_share: boolean }) => buildEntryActions(make(rights), baseContext).map((item) => item.key);
+    expect(keys({ is_owner: false, can_share: true })).toContain('share');
+    expect(keys({ is_owner: false, can_share: false })).not.toContain('share');
   });
 
   it('folders get open + details + share + rename + copying + star + delete, no preview/download', () => {

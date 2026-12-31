@@ -10,7 +10,7 @@ const MAX_BULK_SHARE_COUNT = 100;
 
 export interface BulkActionBarProps {
   count: number;
-  /** Files-only subset of the current selection — the share cap (spec §3.3) applies to files only, not folders. */
+  /** How many files are selected (folders are not shared in bulk), or 0 when the caller may not share all of those. Without any there is no share button. */
   shareableCount: number;
   onDownloadAll: () => void;
   onDeleteAll: () => void;
@@ -35,7 +35,7 @@ export default function BulkActionBar(props: BulkActionBarProps) {
   const tooManyForShare = shareableCount > MAX_BULK_SHARE_COUNT;
   const actions = [
     { key: 'download', icon: Download, label: t('bulk.download'), onClick: onDownloadAll },
-    { key: 'share', icon: Users, label: t('bulk.share'), onClick: onShareAll, problem: tooManyForShare ? t('bulk.tooManyForShare') : undefined },
+    ...(shareableCount > 0 ? [{ key: 'share', icon: Users, label: t('bulk.share'), onClick: onShareAll, problem: tooManyForShare ? t('bulk.tooManyForShare') : undefined }] : []),
     { key: 'move', icon: FolderInput, label: t('bulk.move'), onClick: onMoveAll },
     { key: 'copy', icon: Copy, label: t('copy.action'), onClick: onCopyAll, problem: tooManyForCopy ? t('copy.tooMany', { max: MAX_COPIES_AT_ONCE }) : undefined },
     { key: 'delete', icon: Trash2, label: t('bulk.delete'), onClick: onDeleteAll },

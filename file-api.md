@@ -91,9 +91,10 @@ megvan egy jogkör, érvényes):
    `can_edit`-je van, azt minden leszármazott fájlon/almappán is megkapja.
 
 A UI-nak minden objektumnál (fájl/mappa lista, metadata válasz) van
-`is_owner: bool` mezője, de **nincs** minden endponton explicit
-`capabilities` mező a válaszban – a művelet-gombok (törlés/átnevezés/
-megosztás) elérhetőségét a frontendnek a saját ismert szerepe alapján kell
+`is_owner: bool` és `can_share: bool` mezője. A megosztás gomb akkor jelenik
+meg, ha `can_share: true`: ez a tulajdonosnál mindig az, és a mappákból örökölt
+jogot is tartalmazza. A többi jogról **nincs** `capabilities` mező a válaszban –
+a művelet-gombok (törlés/átnevezés) elérhetőségét a frontendnek a saját ismert szerepe alapján kell
 eldöntenie, vagy próbálkozás után a hibaválaszból (403) következtetnie. Ha ez
 UX szempontból gond, backend-oldali bővítés szükséges (jelenleg nincs
 `GET .../my-capabilities` végpont).
@@ -117,10 +118,10 @@ Minden hiba szabványos FastAPI `HTTPException` JSON-t ad:
 | 401 | hiányzó/érvénytelen bearer token |
 | 403 | jogosultság hiánya (nem tag, nincs meg a capability, nem a tulajdonos) |
 | 404 | fájl/mappa/csoport/user/link nem található (vagy törölve van) |
-| 409 | üzleti szabály ütközés (pl. "már meg van osztva", scope/group_id eltérés, max. mappamélység) |
+| 409 | üzleti szabály ütközés (pl. scope/group_id eltérés, max. mappamélység) |
 | 413 | tárhelykorlát elérve / túl nagy fájl / túl nagy kép |
 | 415 | nem támogatott fájl-/MIME-típus |
-| 422 | validációs hiba (érvénytelen ID, hibás fájlnév, hibás dátumformátum, érvénytelen kép) |
+| 422 | validációs hiba (érvénytelen ID, hibás fájlnév, hibás dátumformátum, érvénytelen kép, már létező megosztás) |
 | 429 | rate limit túllépés |
 
 ### 1.6 Rate limit
@@ -253,7 +254,7 @@ követi a redirectet és letölti a fájlt (a presigned URL
 {
   "file_id": "...", "original_name": "...", "mime_type": "image/png",
   "size_bytes": 123456, "uploaded_at": "iso", "scope": "private",
-  "is_owner": true, "folder_id": "... | null",
+  "is_owner": true, "can_share": true, "folder_id": "... | null",
   "thumbnail_status": "pending|ready|failed|null",
   "width": 1920, "height": 1080, "is_starred": false
 }
@@ -263,7 +264,7 @@ követi a redirectet és letölti a fájlt (a presigned URL
 **`POST /v1/files/list`** – `{ Bearer, scope, group_id?, folder_id?, offset=0, limit=20(max 100) }`
 → `FileListResponse { items: FileListEntry[], total, offset, limit }`.
 `FileListEntry` mezői: `id, original_name, mime_type, size_bytes, scope,
-uploaded_at, is_owner, folder_id, is_starred`. Rendezés: legújabb elöl
+uploaded_at, is_owner, can_share, folder_id, is_starred`. Rendezés: legújabb elöl
 (`uploaded_at desc`). `scope="group"` esetén a lista a csoport
 `scope="group"` fájljait ÉS a hívóval csoport-szinten megosztott fájlokat is
 tartalmazza.
@@ -372,7 +373,7 @@ Mappákra ugyanez: `POST /v1/folders/audit/log`, action-ök:
 | `POST /v1/folders/rename` | `{ Bearer, folder_id, name }` | `{ folder_id, name }` |
 | `POST /v1/folders/move` | `{ Bearer, folder_id, new_parent_folder_id? }` | `{ folder_id, parent_folder_id }` |
 | `POST /v1/folders/copy` | `{ Bearer, folder_id, target_folder_id? }` | `{ folder_id (új), name, parent_folder_id, folder_count, file_count, size_bytes }` |
-| `POST /v1/folders/metadata` | `{ Bearer, folder_id }` | `FolderMetadataResponse { folder_id, name, scope, is_owner, parent_folder_id, created_at, is_starred }` |
+| `POST /v1/folders/metadata` | `{ Bearer, folder_id }` | `FolderMetadataResponse { folder_id, name, scope, is_owner, can_share, parent_folder_id, created_at, is_starred }` |
 | `POST /v1/folders/list` | `{ Bearer, folder_id?, scope="private", group_id?, offset=0, limit=20 }` | lásd lent |
 | `POST /v1/folders/delete` | `{ Bearer, folder_id }` | `{ folder_id, message }` (kaszkád soft delete) |
 
@@ -406,7 +407,7 @@ Mappákra ugyanez: `POST /v1/folders/audit/log`, action-ök:
 ```json
 {
   "folder_id": "... | null",
-  "subfolders": [ { "id","name","scope","created_at","is_owner","is_starred" } ],
+  "subfolders": [ { "id","name","scope","created_at","is_owner","can_share","is_starred" } ],
   "files": [ FileListEntry, ... ],
   "subfolder_total": 3,
   "file_total": 12,
@@ -449,10 +450,17 @@ címzett tölthet-e fel új fájlt/almappát).
 | `POST /v1/folders/share/group` | ua. `group_id`-vel | `FolderShareWithGroupResponse` (tartalmazza `shared_with_count`-ot) |
 | `POST /v1/folders/share/group/revoke` | `{ Bearer, folder_id, group_id }` | `{ status, folder_id, group_id }` |
 | `POST /v1/folders/share/group/list` | `{ Bearer, folder_id }` | `{ folder_id, groups: FolderGroupShareEntry[] }` |
+| `POST /v1/folders/share/group/targets` | `{ Bearer, folder_id }` | `{ folder_id, groups: FolderShareTargetGroup[] }` |
+| `POST /v1/folders/share/user/targets` | `{ Bearer, folder_id }` | `{ folder_id, users: FolderShareTargetUser[] }` |
 
-Duplikált megosztás (ugyanaz a user/csoport, ugyanaz a mappa) → `409 ...is
-already shared with this user/group.` Ezeknek a listázó/kezelő végpontoknak
-`can_share`-jogkör (vagy tulajdonos) kell.
+Duplikált megosztás (ugyanaz a user/csoport, ugyanaz a mappa) → `422 Validation
+failed.` Ezeknek a listázó/kezelő végpontoknak `can_share`-jogkör (vagy
+tulajdonos) kell.
+
+A `/targets` végpontok úgy működnek, mint a fájloknál (6. pont), de `can_upload`
+flagjük is van, és megosztáskor mind a **6** flaget el kell küldeni. Bármilyen
+mélyen lévő mappa megosztható, a megosztás a teljes tartalmára érvényes. Kukában
+lévő mappára `404` jön.
 
 ---
 
@@ -486,6 +494,10 @@ hívó jogai a fájlon ÉS a fájljogai az adott csoportban).
 - Megosztáskor mind az 5 flaget el kell küldeni, mert a `can_view` és a
   `can_download` elhagyva `true`.
 - `403`: a hívó nem tulajdonos, és nincs `can_share` joga a fájlon.
+- A lista korlátait a szerver **nem kényszeríti ki**: a UI csak a listában lévő
+  célpontokat és a `true` flageket kínálhatja fel.
+- Az `expiration_date` ISO 8601, időzóna-eltolással; a válaszban eltolás nélkül,
+  a szerver helyi idejében (Europe/Budapest) jön vissza.
 - Korlát: végpontonként 200 kérés / 5 perc, IP-nként.
 
 **Tömeges megosztás (`/bulk`) viselkedése – fontos a UI hibakezeléshez:**
@@ -619,6 +631,12 @@ technikailag kicsit túlléphető a limit – ez ismert, el nem hárított
   nem számolja ki – ha a UI-nak itt is kellene a csillag-állapot, backend
   bővítés szükséges, jelenleg mindig `false`/hiányzó lesz).
 
+- A `POST /v1/files/shared-with-me/files` válaszában az elem szintű `can_share`
+  számít: a `sources[]` elemeiben az örökölt jog nincs benne.
+- Megosztott mappa megnyitása: `POST /v1/folders/list` a mappa `folder_id`-jával;
+  a címzettnek is a teljes tartalmat adja. A csoport fájllistájában a megosztott
+  mappa **nem** jelenik meg.
+
 ---
 
 ## 11. Végpontok gyors áttekintő táblázata
@@ -684,6 +702,8 @@ POST /share/user/list                  – ua. lista
 POST /share/group                      – megosztás csoporttal
 POST /share/group/revoke               – ua. visszavonás
 POST /share/group/list                 – ua. lista
+POST /share/group/targets              – megosztható csoportok és az adható jogok
+POST /share/user/targets               – megosztható felhasználók és az adható jogok
 POST /star                             – csillagozás
 POST /unstar                           – csillagozás törlése
 ```
@@ -700,7 +720,8 @@ POST /unstar                           – csillagozás törlése
   (`lib/validation/filename.ts`).
 - **Nincs kereső/full-text endpoint** a fájlok közt – csak lista + szűrés
   scope/mappa szerint. Ha kell keresés, az backend-bővítést igényel.
-- **Nincs "capabilities" mező** a lista/metadata válaszokban – a frontendnek
+- **A `can_share` mezőn kívül nincs "capabilities" mező** a lista/metadata
+  válaszokban – a frontendnek
   vagy ismernie kell a saját effektív szerepét (owner/share flagek alapján,
   amiket a share-lista végpontokból tud lekérni), vagy próbálkozás után 403
   alapján kell UI-t rejtenie/mutatnia.

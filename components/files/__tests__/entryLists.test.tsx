@@ -12,7 +12,7 @@ import FileTable from '../FileTable';
 vi.mock('@/lib/api/files', () => ({}));
 
 const entries: FsEntry[] = [
-  {kind: 'folder', id: 'd1', name: 'Szerződések', scope: 'private', created_at: '2026-01-01T00:00:00Z', is_owner: true, is_starred: false},
+  {kind: 'folder', id: 'd1', name: 'Szerződések', scope: 'private', created_at: '2026-01-01T00:00:00Z', is_owner: true, can_share: true, is_starred: false},
   {
     kind: 'file',
     id: 'f1',
@@ -22,6 +22,7 @@ const entries: FsEntry[] = [
     scope: 'private',
     uploaded_at: '2026-01-02T00:00:00Z',
     is_owner: true,
+    can_share: true,
     folder_id: null,
     is_starred: false
   }

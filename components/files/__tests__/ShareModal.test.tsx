@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** The share window of a file, with only the server replaced. */
+/** The share window of a file or a folder, with only the server replaced. */
 import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {NextIntlClientProvider} from 'next-intl';
 import toast, {Toaster} from 'react-hot-toast';
@@ -50,10 +50,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const show = () =>
+const show = (kind: 'file' | 'folder' = 'file') =>
   render(
     <NextIntlClientProvider locale="hu" messages={messages} timeZone="Europe/Budapest">
-      <ShareModal open kind="file" entityId="f" isOwner={false} onClose={() => {}} />
+      <ShareModal open kind={kind} entityId="f" isOwner={false} onClose={() => {}} />
       <Toaster />
     </NextIntlClientProvider>
   );
@@ -67,7 +67,7 @@ const flag = (name: string) => screen.getByRole<HTMLInputElement>('checkbox', {n
 
 it('marks who already has a share, and offers only the rights the server lets the caller grant', async () => {
   show();
-  expect((await screen.findByRole<HTMLOptionElement>('option', {name: 'anna – már megosztva'})).disabled).toBe(true);
+  await screen.findByRole('option', {name: 'anna – már megosztva'});
   expect(shareButton().disabled).toBe(true);
 
   await pick('Kiss Péter (kpeter)');
@@ -110,10 +110,68 @@ it('asks for the lists again after a refused share', async () => {
   expect((await picker()).value).toBe('kpeter');
 });
 
-it('says so when there is nobody to share with', async () => {
+it('offers to revoke, not to share again, for who already has a share', async () => {
+  answers['/v1/files/share/user/list'] = () => ({users: []});
+  show();
+  await pick('anna – már megosztva');
+  expect(screen.queryByRole('button', {name: 'Megosztás'})).toBeNull();
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  await act(async () => fireEvent.click(screen.getByRole('button', {name: 'Visszavonás'})));
+  expect(sent('/v1/files/share/user/revoke')).toEqual([{file_id: 'f', target_user_id: expect.stringMatching(/^anna-/)}]);
+  await waitFor(() => expect(sent('/v1/files/share/user/targets')).toHaveLength(2));
+});
+
+it('sends an expiration with its time zone offset', async () => {
+  show();
+  await pick('Kiss Péter (kpeter)');
+  fireEvent.change(screen.getByLabelText('Lejárat (opcionális)'), {target: {value: '2027-03-01T12:00'}});
+  await act(async () => fireEvent.click(shareButton()));
+  expect(sent('/v1/files/share/user')[0].expiration_date).toMatch(/^2027-03-01T12:00:00[+-]\d\d:\d\d$/);
+});
+
+it('says so when there is no group, or no one in the groups, to share with', async () => {
   answers['/v1/files/share/user/targets'] = () => ({users: []});
   show();
-  await screen.findByText('Nincs kivel megosztani ezt a fájlt.');
+  await screen.findByText('Nincs olyan csoport, amellyel megoszthatod.');
+  cleanup();
+
+  answers['/v1/files/share/group/targets'] = () => ({groups: [{group_id: 'g', group_name: 'Marketing', already_shared: false, ...flags('can_view')}]});
+  show();
+  await screen.findByText('Nincs olyan felhasználó, akivel megoszthatod.');
+});
+
+it('still shares when only the list of the shares fails', async () => {
+  answers['/v1/files/share/user/list'] = refuse(429);
+  show();
+  await screen.findByRole('option', {name: 'Kiss Péter (kpeter)'});
+  screen.getByText('Nem sikerült betölteni a megosztásokat.');
+});
+
+it('shares a folder through the folder endpoints, with all six flags', async () => {
+  answers = {
+    '/v1/folders/share/user/targets': () => ({
+      users: [{user_id: 'k', username: 'kpeter', full_name: null, already_shared: false, ...flags('can_view', 'can_download'), can_upload: true, groups: []}]
+    }),
+    '/v1/folders/share/group/targets': () => ({groups: []}),
+    '/v1/folders/share/user/list': () => ({users: []}),
+    '/v1/folders/share/group/list': () => ({groups: []}),
+    '/v1/folders/share/user': () => ({})
+  };
+  show('folder');
+  await pick('kpeter');
+  expect(flag('Szerkesztés').disabled).toBe(true);
+  expect(flag('Feltöltés').checked).toBe(false);
+  fireEvent.click(flag('Feltöltés'));
+  await act(async () => fireEvent.click(shareButton()));
+  expect(sent('/v1/folders/share/user')).toEqual([{folder_id: 'f', target_user_id: 'k', ...flags('can_view', 'can_download'), can_upload: true}]);
+  expect(client.post.mock.calls.every(([url]) => url.startsWith('/v1/folders/'))).toBe(true);
+  expect(client.get).not.toHaveBeenCalled();
+});
+
+it('says so when the caller may not share the folder', async () => {
+  answers = Object.fromEntries(['user/targets', 'group/targets', 'user/list', 'group/list'].map((path) => [`/v1/folders/share/${path}`, refuse(403)]));
+  show('folder');
+  await screen.findByText('Ezt a mappát nem oszthatod meg.');
 });
 
 it('says so when the caller may not share the file', async () => {

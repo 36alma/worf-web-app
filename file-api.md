@@ -466,9 +466,27 @@ already shared with this user/group.` Ezeknek a listázó/kezelő végpontoknak
 | `POST /v1/files/share/group` | ua. `group_id`-vel | `FileShareWithGroupResponse` (+ `shared_with_count`) |
 | `POST /v1/files/share/group/revoke` | `{ Bearer, file_id, group_id }` | `{ status, file_id, group_id }` |
 | `POST /v1/files/share/group/list` | `{ Bearer, file_id }` | `{ file_id, groups: FileGroupShareEntry[] }` |
+| `POST /v1/files/share/group/targets` | `{ Bearer, file_id }` | `{ file_id, groups: ShareTargetGroup[] }` |
+| `POST /v1/files/share/user/targets` | `{ Bearer, file_id }` | `{ file_id, users: ShareTargetUser[] }` |
 | `POST /v1/files/share/group/bulk` | `{ Bearer, file_ids: string[] (1–100), group_id, can_view=true, can_download=true, can_edit=false, can_delete=false, can_share=false, expiration_date? }` | `FileShareGroupBulkResponse { group_id, succeeded: string[], failed: [{file_id, reason}] }` |
 
 Fájlnál **nincs** `can_upload` flag (értelmezhetetlen egy fájlon).
+
+**Kivel osztható meg (`/targets`):** a két végpont csak listáz, megosztást nem
+hoz létre. A `can_*` mezők az adott célpontnak **adható maximumot** jelentik (a
+hívó jogai a fájlon ÉS a fájljogai az adott csoportban).
+
+- `already_shared: true` – már van megosztás (akár lejárt is), előbb vissza kell
+  vonni. Már létező megosztás újraküldése `422`-t ad.
+- Felhasználónál a felső szintű flagek a közös csoportok flagjeinek uniója, a
+  `groups[]` a csoportonkénti bontás.
+- Az üres lista nem hiba: nincs kivel megosztani.
+- A `group_id` és a `user_id` minden hívásnál más string: csak visszaküldeni
+  lehet, összehasonlítani vagy cache kulcsnak használni nem.
+- Megosztáskor mind az 5 flaget el kell küldeni, mert a `can_view` és a
+  `can_download` elhagyva `true`.
+- `403`: a hívó nem tulajdonos, és nincs `can_share` joga a fájlon.
+- Korlát: végpontonként 200 kérés / 5 perc, IP-nként.
 
 **Tömeges megosztás (`/bulk`) viselkedése – fontos a UI hibakezeléshez:**
 nem tranzakciós "minden vagy semmi", hanem **best-effort, fájlonként**: belül
@@ -631,6 +649,8 @@ POST /share/group                      – megosztás csoporttal
 POST /share/group/bulk                 – tömeges megosztás csoporttal (max 100 fájl)
 POST /share/group/revoke               – csoport-megosztás visszavonása
 POST /share/group/list                 – csoport-megosztások listája
+POST /share/group/targets              – megosztható csoportok és az adható jogok
+POST /share/user/targets               – megosztható felhasználók és az adható jogok
 POST /share/link/create                – publikus link létrehozása
 POST /share/link/revoke                – publikus link visszavonása
 POST /share/link/list                  – publikus linkek listája

@@ -43,6 +43,16 @@ it('offers only the groups that all the files can be shared with, and only what 
   expect(client.post).toHaveBeenLastCalledWith('/v1/files/share/group/bulk', {file_ids: ['a', 'b'], group_id: 'm1', ...NONE, can_view: true});
 });
 
+it.each([
+  ['the first', {a: [group('m1', 'Marketing'), group('m2', 'Marketing'), group('s1', 'Sales')], b: [group('m3', 'Marketing'), group('s2', 'Sales')]}],
+  ['another', {a: [group('m1', 'Marketing'), group('s1', 'Sales')], b: [group('m2', 'Marketing', {can_download: false}), group('m3', 'Marketing'), group('s2', 'Sales')]}]
+])('does not offer a group whose name occurs twice in %s answer', async (_which, answers) => {
+  targets = answers;
+  show();
+  await screen.findByRole('option', {name: 'Sales'});
+  expect(screen.queryByRole('option', {name: 'Marketing'})).toBeNull();
+});
+
 it('says so when there is no such group', async () => {
   targets = {a: [group('m1', 'Marketing')], b: []};
   show();

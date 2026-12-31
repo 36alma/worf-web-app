@@ -24,10 +24,14 @@ interface BulkTarget {
 
 /**
  * The groups that every one of the files can be shared with, to view and download as far as that can be granted for all
- * of them. The bulk endpoint does not check this itself. A group has another id in each answer, so it is told by its name.
+ * of them. The bulk endpoint does not check this itself. A group has another id in each answer, so it is told by its name;
+ * a name that occurs twice in an answer could mean either group, so it is not offered.
  */
-function commonTargets([first = [], ...others]: ShareTargetGroup[][]): BulkTarget[] {
+function commonTargets(answers: ShareTargetGroup[][]): BulkTarget[] {
+  const [first = [], ...others] = answers;
+  const isAmbiguous = (name: string) => answers.some((targets) => targets.filter((target) => target.group_name === name).length > 1);
   return first.flatMap((group) => {
+    if (isAmbiguous(group.group_name)) return [];
     let rights: ShareFlags = limitShareFlags(FILE_SHARE_FLAGS, { can_view: true, can_download: true }, group);
     for (const targets of others) {
       const same = targets.find((target) => target.group_name === group.group_name);

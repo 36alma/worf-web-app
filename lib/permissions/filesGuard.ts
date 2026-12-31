@@ -44,3 +44,18 @@ export function canGrantShareFlags(myFlags: ShareFlagSet, requestedFlags: ShareF
     return myFlags[flag] === true;
   });
 }
+
+/** The flags a file share has. `can_upload` exists only on folders. */
+export const FILE_SHARE_FLAGS = ['can_view', 'can_download', 'can_edit', 'can_delete', 'can_share'] as const;
+
+export type FileShareFlags = Record<(typeof FILE_SHARE_FLAGS)[number], boolean>;
+
+/**
+ * The wanted flags, without those above `grantable`. Every flag is spelled out: the backend takes a missing `can_view`
+ * or `can_download` for `true`, so leaving one out would grant it.
+ */
+export function limitShareFlags(wanted: Partial<FileShareFlags>, grantable: FileShareFlags): FileShareFlags {
+  return Object.fromEntries(
+    FILE_SHARE_FLAGS.map((flag) => [flag, wanted[flag] === true && grantable[flag]])
+  ) as FileShareFlags;
+}

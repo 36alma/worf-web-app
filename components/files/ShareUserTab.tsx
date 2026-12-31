@@ -9,6 +9,7 @@ import Button from '@/components/ui/Button';
 import ListMotion from '@/components/ui/ListMotion';
 import { useBusyKeys } from '@/hooks/useBusyKeys';
 import { stableKeys } from '@/lib/utils/stableKeys';
+import ShareTargetPicker from './ShareTargetPicker';
 
 export interface ShareUserEntry {
   user_id: string;
@@ -90,72 +91,73 @@ export default function ShareUserTab({ shares, isLoading, myFlags, showCanUpload
     getGroupMembers(selectedGroupId).then((response) => setMembers(readMembers(response))).catch(() => setMembers([]));
   }, [selectedGroupId, targets]);
 
-  // Encoded ids can differ per call: compare by id and by name, and trust the server's `already_shared` for targets.
+  // Encoded ids can differ per call: compare by id and by name.
   const alreadySharedIds = new Set(shares.map((s) => s.user_id));
   const alreadySharedNames = new Set(shares.map((s) => s.user_name));
-  const selectedTarget = targets?.find((target) => target.user_id === selectedUserId);
-  const targetOptions = (targets ?? []).filter((target) => !target.already_shared);
-
-  const selectTargetUser = (userId: string) => {
-    setSelectedUserId(userId);
-    const target = targets?.find((item) => item.user_id === userId);
-    if (target) setFlags({ can_view: target.can_view, can_download: target.can_download });
-  };
 
   return (
     <div className="flex flex-col gap-4">
       {targets ? (
-        <select value={selectedUserId} onChange={(e) => selectTargetUser(e.target.value)} className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)]">
-          <option value="">{t('share.user.selectUserPlaceholder')}</option>
-          {targetOptions.map((target) => (
-            <option key={target.user_id} value={target.user_id}>
-              {target.full_name ? `${target.full_name} (${target.username})` : target.username}
-            </option>
-          ))}
-        </select>
+        <ShareTargetPicker
+          id="share-user-target"
+          label={t('share.tabs.users')}
+          placeholder={t('share.user.selectUserPlaceholder')}
+          options={targets.map((target) => ({
+            id: target.user_id,
+            identity: target.username,
+            label: target.full_name ? `${target.full_name} (${target.username})` : target.username,
+            alreadyShared: target.already_shared,
+            grantable: target,
+          }))}
+          isLoading={isLoading}
+          isSharing={isSharing}
+          onShare={onShare}
+        />
       ) : (
-      <div className="grid grid-cols-2 gap-2">
-        <select value={selectedGroupId} onChange={(e) => setSelectedGroupId(e.target.value)} className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)]">
-          <option value="">{t('share.user.selectGroupPlaceholder')}</option>
-          {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-        </select>
-        <select value={selectedUserId} onChange={(e) => setSelectedUserId(e.target.value)} disabled={!selectedGroupId} className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)] disabled:opacity-50">
-          <option value="">{t('share.user.selectUserPlaceholder')}</option>
-          {members.filter((m) => !alreadySharedIds.has(m.id) && !alreadySharedNames.has(m.name)).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-        </select>
-      </div>
+        <>
+          <div className="grid grid-cols-2 gap-2">
+            <select value={selectedGroupId} onChange={(e) => setSelectedGroupId(e.target.value)} className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)]">
+              <option value="">{t('share.user.selectGroupPlaceholder')}</option>
+              {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+            </select>
+            <select value={selectedUserId} onChange={(e) => setSelectedUserId(e.target.value)} disabled={!selectedGroupId} className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)] disabled:opacity-50">
+              <option value="">{t('share.user.selectUserPlaceholder')}</option>
+              {members.filter((m) => !alreadySharedIds.has(m.id) && !alreadySharedNames.has(m.name)).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+            </select>
+          </div>
+
+          <div className="flex flex-wrap gap-3">
+            {FLAG_KEYS.filter((key) => key !== 'can_upload' || showCanUpload).map((key) => {
+              const disabled = !canGrantShareFlags(myFlags, { [key]: true });
+              return (
+                <label key={key} className={`flex items-center gap-1.5 text-xs ${disabled ? 'opacity-40' : 'text-[var(--text-secondary)]'}`} title={disabled ? t('share.user.cannotGrant') : undefined}>
+                  <input
+                    type="checkbox"
+                    disabled={disabled}
+                    checked={flags[key] === true}
+                    onChange={(e) => setFlags((current) => ({ ...current, [key]: e.target.checked }))}
+                  />
+                  {t(`share.user.flags.${key}` as never)}
+                </label>
+              );
+            })}
+          </div>
+
+          <Button
+            type="button"
+            variant="primary"
+            loading={isSharing}
+            disabled={!selectedUserId}
+            onClick={() => void onShare(selectedUserId, flags).then((shared) => {
+              if (!shared) return;
+              setSelectedUserId('');
+              setFlags({ can_view: true, can_download: true });
+            })}
+          >
+            {t('share.shareButton')}
+          </Button>
+        </>
       )}
-
-      <div className="flex flex-wrap gap-3">
-        {FLAG_KEYS.filter((key) => key !== 'can_upload' || showCanUpload).map((key) => {
-          const disabled = !canGrantShareFlags(myFlags, { [key]: true }) || (selectedTarget !== undefined && key !== 'can_upload' && !selectedTarget[key]);
-          return (
-            <label key={key} className={`flex items-center gap-1.5 text-xs ${disabled ? 'opacity-40' : 'text-[var(--text-secondary)]'}`} title={disabled ? t('share.user.cannotGrant') : undefined}>
-              <input
-                type="checkbox"
-                disabled={disabled}
-                checked={flags[key] === true}
-                onChange={(e) => setFlags((current) => ({ ...current, [key]: e.target.checked }))}
-              />
-              {t(`share.user.flags.${key}` as never)}
-            </label>
-          );
-        })}
-      </div>
-
-      <Button
-        type="button"
-        variant="primary"
-        loading={isSharing}
-        disabled={!selectedUserId}
-        onClick={() => void onShare(selectedUserId, flags).then((shared) => {
-          if (!shared) return;
-          setSelectedUserId('');
-          setFlags({ can_view: true, can_download: true });
-        })}
-      >
-        {t('share.shareButton')}
-      </Button>
 
       <div>
         <p className="mb-2 text-xs font-medium uppercase tracking-wider text-[var(--text-tertiary)]">{t('share.sharedWith')}</p>

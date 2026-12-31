@@ -1295,6 +1295,11 @@
       "revokeButton": "Visszavonás",
       "sharedWith": "Megosztva ezekkel a csoportokkal",
       "noShares": "Nincs megosztás.",
+      "notAllowed": "Ezt a fájlt nem oszthatod meg.",
+      "loadError": "Nem sikerült betölteni a megosztásokat.",
+      "retry": "Újra",
+      "noTargets": "Nincs kivel megosztani ezt a fájlt.",
+      "alreadyShared": "{name} – már megosztva",
       "ownerOnly": "Csak a tulajdonos kezelheti a megosztásokat.",
       "canUpload": "Feltöltés engedélyezése",
       "user": {
